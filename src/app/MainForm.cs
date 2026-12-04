@@ -194,7 +194,7 @@ namespace AntigravityGeminiDns {
 
   // One dense block under the logo: the main button, the profile field, the levels; each field has its caption right above it, with equal gaps.
   // The gap (Theme.SectionGap) is the same above the profile caption, above the levels' caption and above the secondary button; a caption sits CapGap above its field.
-  const int HeroY=6,LogoY=14,LogoS=56,StatusY=74,MainY=120,MainH=36,HeroStripH=46,MainMinW=236,CapH=14,CapGap=4,FieldH=Theme.FieldHeight,ScopeCapY=228,ScopeY=ScopeCapY+CapH+CapGap,ScopeH=40,ProfileCapY=ScopeY+ScopeH+10,ProfileY=ProfileCapY+CapH+CapGap,SecondY=478,SecondH=22,ProfileCardH=SecondY-6-ProfileY,ProfileCardFullH=168,CardHeaderH=36;   // wider & taller layout for clean readability
+  const int HeroY=6,LogoY=14,LogoS=56,StatusY=74,MainY=120,MainH=36,HeroStripH=46,MainMinW=236,CapH=14,CapGap=4,FieldH=Theme.FieldHeight,ScopeCapY=228,ScopeY=ScopeCapY+CapH+CapGap,ScopeH=74,ProfileCapY=ScopeY+ScopeH+10,ProfileY=ProfileCapY+CapH+CapGap,SecondY=478,SecondH=22,ProfileCardH=SecondY-6-ProfileY,ProfileCardFullH=168,CardHeaderH=36;   // wider & taller layout for clean readability
   readonly Label profileCaption=new MetricLabel(),scopeCaption=new MetricLabel();
 
   // benchmark tab

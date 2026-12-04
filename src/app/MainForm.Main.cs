@@ -371,14 +371,14 @@ namespace AntigravityGeminiDns {
   }
   static string ScopeName(BridgeScope v){
    var parts=new List<string>();
-   if(v.HasFlag(BridgeScope.Core)||v.HasFlag(BridgeScope.Cli)||v.HasFlag(BridgeScope.Ide))parts.Add("CLI + AG");
-   if(v.HasFlag(BridgeScope.Gemini))parts.Add("Claude");
+   if(v.HasFlag(BridgeScope.Core)||v.HasFlag(BridgeScope.Cli)||v.HasFlag(BridgeScope.Ide))parts.Add("Antigravity + CLI");
+   if(v.HasFlag(BridgeScope.Gemini))parts.Add("Claude Desktop");
    if(v.HasFlag(BridgeScope.Google))parts.Add(L.En?"Browser":"Браузер");
    if(v.HasFlag(BridgeScope.Discord))parts.Add("Discord");
-   return parts.Count==0?"CLI + AG":string.Join("/",parts);
+   return parts.Count==0?"Antigravity + CLI":string.Join("/",parts);
   }
   string BrowserShortName=>BrowserSummaryShort();
-  string[] ScopeItems()=>new[]{"CLI + AG","Claude",BrowserShortName,"Discord"};
+  string[] ScopeItems()=>new[]{"Antigravity + CLI","Claude Desktop",BrowserShortName,"Discord"};
   readonly bool?[] scopeInstalled=new bool?[]{true,true,true,true};
   bool appScanStarted;
   async Task RefreshInstalledAppsAsync(){

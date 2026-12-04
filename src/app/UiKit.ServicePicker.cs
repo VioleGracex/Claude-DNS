@@ -133,19 +133,18 @@ namespace AntigravityGeminiDns {
   // The state the program decided on (not a click): no event, the highlight settles at once.
   public void SetOn(bool core,bool gemini,bool cli,bool ide,bool google,bool discord=false){on[0]=core;on[1]=gemini;on[2]=google;on[3]=discord;for(int i=0;i<Count;i++)fill[i].To(on[i]?1f:0f,true);AccessibilityNotifyClients(AccessibleEvents.Selection,-1);AccessibilityNotifyClients(AccessibleEvents.ValueChange,-1);Invalidate();}
   public void SetOn(bool core,bool gemini,bool google,bool discord=false)=>SetOn(core,gemini,core,core,google,discord);
-  int At(int x)=>At(x,(int)(Height*0.5f));
+  int At(int x)=>At(x,(int)(Height*0.25f));
   int At(int x,int y){
-   for(int i=0;i<Count-1;i++){
-    var next=CellRect(i+1);
-    if(x<(CellRect(i).Right+next.Left)*0.5f)return i;
-   }
-   return Count-1;
+   int col=x<Width*0.5f?0:1;
+   int row=y<Height*0.5f?0:1;
+   return Math.Clamp(row*2+col,0,Count-1);
   }
   internal RectangleF CellRect(int i){
-   float k=K,x0=3*k,y0=3*k,w=Math.Max(1f,Width-6*k),colGap=4*k,rowH=Math.Max(1f,Height-6*k-1);
+   float k=K,x0=3*k,y0=3*k,w=Math.Max(1f,Width-6*k),h=Math.Max(1f,Height-6*k-1),colGap=4*k,rowGap=4*k;
    if(i<0)i=0;if(i>=Count)i=Count-1;
-   float row0W=Math.Max(1f,w-(Count-1)*colGap);
-   return new RectangleF(x0+Row0Splits[i]*row0W+i*colGap,y0,(Row0Splits[i+1]-Row0Splits[i])*row0W,rowH);
+   int col=i%2,row=i/2;
+   float cellW=Math.Max(1f,(w-colGap)/2f),cellH=Math.Max(1f,(h-rowGap)/2f);
+   return new RectangleF(x0+col*(cellW+colGap),y0+row*(cellH+rowGap),cellW,cellH);
   }
   // A toggle from the user. The last service that is on cannot be switched off.
   bool Toggle(int i){
@@ -167,8 +166,8 @@ namespace AntigravityGeminiDns {
   protected override void OnKeyDown(KeyEventArgs e){
    if(e.KeyCode==Keys.Left){focus=(focus+Count-1)%Count;Invalidate();e.Handled=true;}
    else if(e.KeyCode==Keys.Right){focus=(focus+1)%Count;Invalidate();e.Handled=true;}
-   else if(e.KeyCode==Keys.Down){focus=focus<=1?3:focus==2?4:focus;Invalidate();e.Handled=true;}
-   else if(e.KeyCode==Keys.Up){focus=focus==3?0:focus==4?2:focus;Invalidate();e.Handled=true;}
+   else if(e.KeyCode==Keys.Down){focus=(focus+2)%Count;Invalidate();e.Handled=true;}
+   else if(e.KeyCode==Keys.Up){focus=(focus+Count-2)%Count;Invalidate();e.Handled=true;}
    else if(e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter){Toggle(focus);e.Handled=true;}
    base.OnKeyDown(e);
   }
