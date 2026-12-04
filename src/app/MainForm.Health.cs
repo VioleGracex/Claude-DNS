@@ -125,7 +125,7 @@ namespace AntigravityGeminiDns {
     checksPassed=false;StatusInfo(r.Code);subLabel.Text=CompactStatusDetail;lastCode=info.Code;
    }
    UpdateButtons();
-   if(r.Code=="RECOVERY_REQUIRED"||r.Kind==HealthKind.Drift)EnforceClaudeGuard();
+   if(r.Code=="RECOVERY_REQUIRED"||!isActive)EnforceClaudeGuard();
    if(r.CanFix)_=AutoRepairAsync(r);
    if(lastNotifiedCode!=r.Code){
     lastNotifiedCode=r.Code;
@@ -176,7 +176,7 @@ namespace AntigravityGeminiDns {
   }
   System.Windows.Forms.Timer guardTimer;
   DateTime lastGuardNotifyUtc=DateTime.MinValue;
-  bool IsBridgeSafeForClaude=>isActive&&!recoveryNeeded&&!altHostsActive&&(health==null||health.Kind==HealthKind.Healthy||health.Kind==HealthKind.Off);
+  bool IsBridgeSafeForClaude=>isActive&&!recoveryNeeded;
   internal void EnforceClaudeGuard(bool forceClose=false){
    if(!windowSession.Interactive||!settings.GuardClaude||exiting||IsDisposed)return;
    if(!forceClose&&IsBridgeSafeForClaude)return;

@@ -37,7 +37,7 @@ namespace AntigravityGeminiDns {
    tgFailover.Icon=IconKind.Sliders;tgFailover.ShowIconTile=false;tgFailover.Text=L.T("Предлагать резерв");tgFailover.Subtitle="";tgFailover.Font=Theme.FontBody();tgFailover.Divider=false;tgFailover.Bounds=new Rectangle(0,90,cw,32);b.Controls.Add(tgFailover);
    settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));
    tgFailover.Checked=settings.AutoFailover;tgFailover.CheckedChanged+=(_,__)=>{settings.AutoFailover=tgFailover.Checked;SaveSettings();};
-   tgGuard.Icon=IconKind.Shield;tgGuard.ShowIconTile=false;tgGuard.Text=L.T("Защита Claude (Kill-Switch)");tgGuard.Subtitle="";tgGuard.Font=Theme.FontBody();tgGuard.Divider=false;tgGuard.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgGuard);
+   tgGuard.Icon=IconKind.Shield;tgGuard.ShowIconTile=false;tgGuard.Text=L.En?"Auto-close Claude without bridge":"Закрывать Claude без моста";tgGuard.Subtitle="";tgGuard.Font=Theme.FontBody();tgGuard.Divider=false;tgGuard.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgGuard);
    settingsTip.SetToolTip(tgGuard,L.T("Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста"));
    tgGuard.Checked=settings.GuardClaude;tgGuard.CheckedChanged+=async(_,__)=>await OnGuardToggledAsync();
    tgAutoUpdate.Icon=IconKind.Download;tgAutoUpdate.ShowIconTile=false;tgAutoUpdate.Text=L.T("Проверять обновления");tgAutoUpdate.Subtitle="";tgAutoUpdate.Font=Theme.FontBody();tgAutoUpdate.Divider=false;tgAutoUpdate.Bounds=new Rectangle(0,154,cw,32);b.Controls.Add(tgAutoUpdate);
