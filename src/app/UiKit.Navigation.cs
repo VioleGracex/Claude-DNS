@@ -12,10 +12,10 @@ using System.Windows.Forms;
 namespace AntigravityGeminiDns {
 
  internal sealed class NavBar:Surface{
-  public const int InfoIndex=3;
-  public static readonly string[] Glyphs={"\uE7E8","\uE916","\uE713","\uE946"};
-  public static readonly IconKind[] TabIcons={IconKind.Power,IconKind.Stopwatch,IconKind.Sliders,IconKind.Info};
-  public static readonly string[] Labels={"Мост","Замер","Настройки","Инфо"};
+  public const int InfoIndex=4;
+  public static readonly string[] Glyphs={"\uE7E8","\uE916","\uE90F","\uE713","\uE946"};
+  public static readonly IconKind[] TabIcons={IconKind.Power,IconKind.Stopwatch,IconKind.Wrench,IconKind.Sliders,IconKind.Info};
+  public static readonly string[] Labels={"Мост","Замер","Патч","Настройки","Инфо"};
   public static int Count=>Labels.Length;
   int sel;public event EventHandler SelectedChanged;
   bool updateDot;

@@ -11,11 +11,27 @@ namespace AntigravityGeminiDns {
  // The browsers installed here, one per row: the program's own icon, the name and a radio mark. The last row is always "Другой / не знаю".
  internal sealed partial class BrowserList:Surface {
   public sealed class Item{public string Id,Name;public Bitmap Icon;}
-  public readonly List<Item> Items=new List<Item>();int sel=-1,hot=-1;
+  public readonly List<Item> Items=new List<Item>();
+  public readonly HashSet<string> SelectedIds=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  int sel=-1,hot=-1;
   public event EventHandler SelectedChanged;   // raised by the user's click only
-  [Browsable(false),DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]public int SelectedIndex{get=>sel;set{if(value<-1||value>=Items.Count)return;sel=value;Invalidate();}}
-  public string SelectedId=>sel>=0&&sel<Items.Count?Items[sel].Id:null;
-  public BrowserList(){Cursor=Cursors.Hand;Font=Theme.F(9.5f);AccessibleRole=AccessibleRole.List;AccessibleName=L.En?"Browser":"Браузер";}
+  [Browsable(false),DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]public int SelectedIndex{get=>sel;set{if(value<-1||value>=Items.Count)return;sel=value;if(sel>=0&&sel<Items.Count)SelectedIds.Add(Items[sel].Id);Invalidate();}}
+  public string SelectedId=>sel>=0&&sel<Items.Count?Items[sel].Id:SelectedIds.FirstOrDefault();
+  public void SetSelectedIds(IEnumerable<string> ids){
+   SelectedIds.Clear();
+   if(ids!=null)foreach(var id in ids)if(!string.IsNullOrWhiteSpace(id))SelectedIds.Add(id);
+   sel=Items.FindIndex(i=>SelectedIds.Contains(i.Id));
+   Invalidate();
+  }
+  void ToggleAt(int index){
+   if(index<0||index>=Items.Count)return;
+   sel=index;
+   string id=Items[index].Id;
+   if(!SelectedIds.Add(id))SelectedIds.Remove(id);
+   Invalidate();
+   SelectedChanged?.Invoke(this,EventArgs.Empty);
+  }
+  public BrowserList(){Cursor=Cursors.Hand;Font=Theme.F(9.5f);AccessibleRole=AccessibleRole.List;AccessibleName=L.En?"Browsers":"Браузеры";}
   protected override AccessibleObject CreateAccessibilityInstance()=>new ListAccessible(this);
   sealed class ListAccessible:ControlAccessibleObject{
    readonly BrowserList owner;public ListAccessible(BrowserList o):base(o){owner=o;}
@@ -27,17 +43,20 @@ namespace AntigravityGeminiDns {
   sealed class ItemAccessible:AccessibleObject{
    readonly BrowserList owner;readonly int index;public ItemAccessible(BrowserList o,int i){owner=o;index=i;}
    public override string Name{get=>index<owner.Items.Count?owner.Items[index].Name:"";set{}}
-   public override AccessibleRole Role=>AccessibleRole.RadioButton;
+   public override AccessibleRole Role=>AccessibleRole.CheckButton;
    public override AccessibleObject Parent=>owner.AccessibilityObject;
-   public override AccessibleStates State=>AccessibleStates.Selectable|AccessibleStates.Focusable|(owner.Enabled?AccessibleStates.None:AccessibleStates.Unavailable)|(owner.sel==index?AccessibleStates.Checked|AccessibleStates.Selected|(owner.Focused?AccessibleStates.Focused:AccessibleStates.None):AccessibleStates.None);
+   public override AccessibleStates State=>AccessibleStates.Selectable|AccessibleStates.Focusable|(owner.Enabled?AccessibleStates.None:AccessibleStates.Unavailable)|(index>=0&&index<owner.Items.Count&&owner.SelectedIds.Contains(owner.Items[index].Id)?AccessibleStates.Checked|AccessibleStates.Selected|(owner.Focused&&owner.sel==index?AccessibleStates.Focused:AccessibleStates.None):AccessibleStates.None);
    public override Rectangle Bounds{get{float rh=owner.RowH;return owner.RectangleToScreen(new Rectangle(0,(int)(index*rh),owner.Width,(int)rh));}}
-   public override void DoDefaultAction(){if(owner.Enabled&&index>=0&&index<owner.Items.Count){owner.sel=index;owner.Invalidate();owner.SelectedChanged?.Invoke(owner,EventArgs.Empty);}}
+   public override void DoDefaultAction(){if(owner.Enabled&&index>=0&&index<owner.Items.Count)owner.ToggleAt(index);}
   }
-  protected override bool IsInputKey(Keys key)=>key==Keys.Up||key==Keys.Down||key==Keys.Home||key==Keys.End||base.IsInputKey(key);
+  protected override bool IsInputKey(Keys key)=>key==Keys.Up||key==Keys.Down||key==Keys.Home||key==Keys.End||key==Keys.Space||key==Keys.Enter||base.IsInputKey(key);
   protected override void OnKeyDown(KeyEventArgs e){
    if(Enabled&&Items.Count>0&&(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down||e.KeyCode==Keys.Home||e.KeyCode==Keys.End)){
     int next=e.KeyCode==Keys.Home?0:e.KeyCode==Keys.End?Items.Count-1:Math.Clamp(sel+(e.KeyCode==Keys.Up?-1:1),0,Items.Count-1);
-    if(next!=sel){sel=next;Invalidate();SelectedChanged?.Invoke(this,EventArgs.Empty);}e.Handled=true;
+    if(next!=sel){sel=next;Invalidate();}e.Handled=true;
+   }else if(Enabled&&Items.Count>0&&(e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter)){
+    if(sel>=0&&sel<Items.Count)ToggleAt(sel);
+    e.Handled=true;
    }base.OnKeyDown(e);
   }
   protected override void Dispose(bool disposing){if(disposing){foreach(var it in Items)it.Icon?.Dispose();Items.Clear();}base.Dispose(disposing);}
@@ -45,23 +64,27 @@ namespace AntigravityGeminiDns {
   int At(int y)=>Items.Count==0?-1:Math.Max(0,Math.Min(Items.Count-1,(int)(y/RowH)));
   protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);int i=At(e.Y);if(i!=hot){hot=i;Invalidate();}}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=-1;Invalidate();}
-  protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);if(!Enabled)return;int i=At(e.Y);if(i>=0&&i!=sel){sel=i;Invalidate();SelectedChanged?.Invoke(this,EventArgs.Empty);}}
+  protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);if(!Enabled)return;int i=At(e.Y);if(i>=0)ToggleAt(i);}
   protected override void OnPaint(PaintEventArgs e){
    var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;float k=K,rh=RowH;
    for(int i=0;i<Items.Count;i++){
-    var row=new RectangleF(0,i*rh+1,Width-1,rh-2);bool on=i==sel;
+    var it=Items[i];
+    var row=new RectangleF(0,i*rh+1,Width-1,rh-2);bool on=SelectedIds.Contains(it.Id);
     using(var p=Theme.Round(row,Theme.RadiusCtrl*k)){
      using(var b=new SolidBrush(on?Theme.NavSel:i==hot?Theme.RowHover:Theme.Field))g.FillPath(b,p);
      using(var pen=new Pen(on?Theme.SegmentRim:Theme.Line))g.DrawPath(pen,p);
     }
     float icon=20*k,ix=12*k,iy=row.Y+(row.Height-icon)/2;
-    var it=Items[i];
     if(it.Icon!=null){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(it.Icon,new RectangleF(ix,iy,icon,icon));}
     else using(var p=Theme.Round(new RectangleF(ix-4*k,iy-4*k,icon+8*k,icon+8*k),Theme.RadiusSm*k))using(var b=new SolidBrush(Theme.Raised)){g.FillPath(b,p);Icons.Draw(g,IconKind.Globe,new RectangleF(ix,iy,icon,icon),Theme.TextSub);}
     TextRenderer.DrawText(g,it.Name,Font,new Rectangle((int)(44*k),(int)row.Y,(int)(Width-44*k-40*k),(int)row.Height),Enabled?Theme.Text:Theme.Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis);
-    float rr=8*k,rx=Width-22*k,ry=row.Y+row.Height/2;
-    using(var pen=new Pen(on?Theme.AccentHover:Theme.Muted,1.5f*k))g.DrawEllipse(pen,rx-rr,ry-rr,rr*2,rr*2);
-    if(on)using(var b=new SolidBrush(Theme.AccentHover))g.FillEllipse(b,rx-rr/2f,ry-rr/2f,rr,rr);
+    float box=15*k,bx=Width-29*k,by=row.Y+(row.Height-box)/2f;
+    var cb=new RectangleF(bx,by,box,box);
+    using(var cp=Theme.Round(cb,3.5f*k))using(var b=new SolidBrush(on?Theme.Accent:Theme.Field))using(var pen=new Pen(on?Theme.AccentHover:Theme.Muted,1.4f*k)){g.FillPath(b,cp);g.DrawPath(pen,cp);}
+    if(on){
+     using var ck=new Pen(Color.White,1.8f*k){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
+     g.DrawLines(ck,new[]{new PointF(bx+3.5f*k,by+7.8f*k),new PointF(bx+6.5f*k,by+10.8f*k),new PointF(bx+11.5f*k,by+4.6f*k)});
+    }
    }
    if(Focused&&ShowFocusCues)Theme.FocusRing(g,this,10);
   }
@@ -99,7 +122,7 @@ namespace AntigravityGeminiDns {
    browserPanel.HandleCreated+=(_,__)=>{try{SetWindowTheme(browserPanel.Handle,"DarkMode_Explorer",null);}catch{}};
    browserBack.Icon=IconKind.Back;browserBack.Font=Theme.F(9f,true);
    Btn(browserPanel,browserBack,L.T("Назад"),new Rectangle(18,BackY,94,BackH),Theme.Raised,()=>CloseBrowserPanel(false));
-   browserTitle=MakeLabel(L.T("Какой браузер для Gemini и Google?"),Theme.Text,Theme.F(11.5f,true),new Rectangle(18,TitleY,iw,22));browserPanel.Controls.Add(browserTitle);
+   browserTitle=MakeLabel(L.T("Какие браузеры для Claude и Google?"),Theme.Text,Theme.F(11.5f,true),new Rectangle(18,TitleY,iw,22));browserPanel.Controls.Add(browserTitle);
    verdictLine=new VerdictLine{Bounds=new Rectangle(18,VerdictY,iw,VerdictH)};browserPanel.Controls.Add(verdictLine);
    browserList=new BrowserList{Bounds=new Rectangle(18,ListY,iw,BrowserRowH*2)};browserPanel.Controls.Add(browserList);
    browserList.SelectedChanged+=(_,__)=>{browserWork=EvaluateBrowserAsync();};
@@ -140,15 +163,20 @@ namespace AntigravityGeminiDns {
    var ready=new TaskCompletionSource<bool>();browserWork=ready.Task;
    try{
    int tabAtStart=nav.Selected;
-   string chosen=settings.Browser;var env=browserUi.Environment;
-   if(chosen==BrowserCatalog.OtherId)return true; // the user already chose the explicit unknown-browser option
-   if(!string.IsNullOrEmpty(chosen)){
-    bool follows=await OffUi(()=>{
-     var saved=BrowserCatalog.Detect(env).FirstOrDefault(b=>b.Id==chosen);
-     return saved!=null&&BrowserCatalog.Evaluate(saved,env).Status==BypassStatus.Follows;
+   string[] chosen=settings.GetSelectedBrowsers();var env=browserUi.Environment;
+   if(chosen.Length==1&&chosen[0]==BrowserCatalog.OtherId)return true;
+   if(chosen.Length>0){
+    bool allFollow=await OffUi(()=>{
+     var detected=BrowserCatalog.Detect(env);
+     foreach(string id in chosen){
+      if(id==BrowserCatalog.OtherId)continue;
+      var saved=detected.FirstOrDefault(b=>b.Id==id);
+      if(saved==null||BrowserCatalog.Evaluate(saved,env).Status!=BypassStatus.Follows)return false;
+     }
+     return true;
     });
     if(IsDisposed||exiting||nav.Selected!=tabAtStart)return false;
-    if(follows&&settings.Browser==chosen)return true;
+    if(allFollow&&settings.GetSelectedBrowsers().SequenceEqual(chosen))return true;
    }
    // Missing/unconfirmed/bypassing browsers need a useful decision; simply viewing
    // Settings never gets here. An unchanged verified choice does not open a picker.
@@ -186,7 +214,14 @@ namespace AntigravityGeminiDns {
   }
   void CloseBrowserPanel(bool ok){
    if(browserPanel==null||!browserPanel.Visible&&browserTcs==null)return;
-   if(ok&&browserForScope&&browserList.SelectedId!=null&&settings.Browser!=browserList.SelectedId){settings.Browser=browserList.SelectedId;if(windowSession.Interactive)SaveSettings();UpdateBrowserRow();}
+   if(ok&&browserForScope&&browserList.SelectedIds.Count>0){
+    var next=browserList.SelectedIds.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
+    if(!settings.GetSelectedBrowsers().SequenceEqual(next,StringComparer.OrdinalIgnoreCase)){
+     settings.SetSelectedBrowsers(next);
+     if(windowSession.Interactive)SaveSettings();
+     UpdateBrowserRow();
+    }
+   }
    browserPanel.Visible=false;browserSerial++;LeaveOverlayFocus();
    var t=browserTcs;browserTcs=null;t?.TrySetResult(ok);
   }
@@ -225,36 +260,78 @@ namespace AntigravityGeminiDns {
    browserList.Items.Clear();
    for(int i=0;i<found.Count;i++)browserList.Items.Add(new BrowserList.Item{Id=found[i].Id,Name=found[i].Name,Icon=icons[i]});
    browserList.Items.Add(new BrowserList.Item{Id=BrowserCatalog.OtherId,Name=L.T("Другой / не знаю")});
-   browserList.SelectedIndex=browserList.Items.FindIndex(i=>i.Id==settings.Browser);LayoutBrowserPanel();
+   browserList.SetSelectedIds(settings.GetSelectedBrowsers());LayoutBrowserPanel();
    browserList.Invalidate();
    await EvaluateBrowserAsync();
   }
+  List<BrowserInfo> bypassingBrowsers=new List<BrowserInfo>();
   async Task EvaluateBrowserAsync(){
-   int serial=++browserSerial;int i=browserList.SelectedIndex;
-   if(i<0){browserInfo=null;browserBypasses=false;UpdateBrowserNote();browserOpen.SetFill(Theme.Soft);browserContinue.SetFill(Theme.Accent);Verdict(Theme.Muted,()=>L.T("Выберите браузер — проверю, обходит ли он мост"));browserOpen.Visible=false;LayoutBrowserPanel();UpdateBrowserButtons();return;}
-   var item=browserList.Items[i];var info=browsers.FirstOrDefault(b=>b.Id==item.Id);var env=browserUi.Environment;
-   if(!browserForScope&&settings.Browser!=item.Id){settings.Browser=item.Id;if(windowSession.Interactive)SaveSettings();UpdateBrowserRow();}   // in the «+ Браузер» question the choice is kept when the user continues
-   var v=info==null?new BrowserVerdict{Status=BypassStatus.Unknown,Code="OTHER"}:await OffUi(()=>BrowserCatalog.Evaluate(info,env));
+   int serial=++browserSerial;
+   var selectedIds=browserList.SelectedIds.ToArray();
+   if(selectedIds.Length==0){
+    browserInfo=null;bypassingBrowsers.Clear();browserBypasses=false;UpdateBrowserNote();browserOpen.SetFill(Theme.Soft);browserContinue.SetFill(Theme.Accent);
+    Verdict(Theme.Muted,()=>L.T("Выберите один или несколько браузеров — проверю обход моста"));
+    browserOpen.Visible=false;LayoutBrowserPanel();UpdateBrowserButtons();return;
+   }
+   if(!browserForScope){
+    settings.SetSelectedBrowsers(selectedIds);
+    if(windowSession.Interactive)SaveSettings();
+    UpdateBrowserRow();
+   }
+   var env=browserUi.Environment;
+   var results=await OffUi(()=>{
+    var list=new List<(BrowserList.Item Item,BrowserInfo Info,BrowserVerdict Verdict)>();
+    foreach(var id in selectedIds){
+     var item=browserList.Items.FirstOrDefault(x=>x.Id==id);if(item==null)continue;
+     var info=browsers.FirstOrDefault(b=>b.Id==id);
+     var v=info==null?new BrowserVerdict{Status=BypassStatus.Unknown,Code="OTHER"}:BrowserCatalog.Evaluate(info,env);
+     list.Add((item,info,v));
+    }
+    return list;
+   });
    if(serial!=browserSerial||IsDisposed||!browserPanel.Visible)return;
-   browserInfo=info;
-   Log("Браузер для Google: "+item.Name+" — "+v.Status+" ("+v.Code+")");
-   if(v.Status==BypassStatus.Bypasses)Log("ВНИМАНИЕ: "+item.Name+" использует свой «Безопасный DNS» и обходит правила Windows (NRPT).");
-   ShowBrowserVerdict(info,v);UpdateBrowserButtons();
+   bypassingBrowsers=results.Where(r=>r.Verdict.Status==BypassStatus.Bypasses&&r.Info!=null).Select(r=>r.Info).ToList();
+   browserInfo=bypassingBrowsers.FirstOrDefault()??results.FirstOrDefault(r=>r.Info!=null).Info;
+   foreach(var r in results){
+    Log("Браузер: "+r.Item.Name+" — "+r.Verdict.Status+" ("+r.Verdict.Code+")");
+    if(r.Verdict.Status==BypassStatus.Bypasses)Log("ВНИМАНИЕ: "+r.Item.Name+" использует свой «Безопасный DNS» и обходит правила Windows (NRPT).");
+   }
+   ShowMultiBrowserVerdict(results);UpdateBrowserButtons();
   }
   void Verdict(Color tone,Func<string> text){verdictFn=text;verdictLine.Show(tone,text());}
-  // One sentence: what the browser does with the bridge, and when that is not clear, why.
-  void ShowBrowserVerdict(BrowserInfo info,BrowserVerdict v) {
-   browserBypasses=v.Status==BypassStatus.Bypasses;
-   switch(v.Status){
-    case BypassStatus.Follows:Verdict(Theme.Green,()=>L.T("Google в браузере пойдёт через мост"));break;
-    case BypassStatus.Bypasses:{bool pol=v.ByPolicy;Verdict(Theme.Amber,()=>pol?L.T("«Безопасный DNS» задан политикой и обходит мост"):L.T("Свой «Безопасный DNS» браузера обходит мост"));break;}
-    default:{string code=v.Code;Verdict(Theme.Muted,()=>UnknownLine(code));break;}
+  void ShowMultiBrowserVerdict(List<(BrowserList.Item Item,BrowserInfo Info,BrowserVerdict Verdict)> results) {
+   var bypass=results.Where(r=>r.Verdict.Status==BypassStatus.Bypasses).ToList();
+   bool allFollow=results.Count>0&&results.All(r=>r.Verdict.Status==BypassStatus.Follows);
+   browserBypasses=bypass.Count>0;
+   if(bypass.Count>0){
+    string names=string.Join(", ",bypass.Select(b=>b.Item.Name.Replace("Google ","").Replace("Microsoft ","").Replace("Mozilla ","")));
+    bool pol=bypass.Any(b=>b.Verdict.ByPolicy);
+    Verdict(Theme.Amber,()=>pol?L.F("«Безопасный DNS» задан политикой ({0})",names):L.F("Свой «Безопасный DNS» обходит мост: {0}",names));
+   }else if(allFollow){
+    Verdict(Theme.Green,()=>results.Count>1?L.T("Все выбранные браузеры идут через мост"):L.T("Трафик в браузере пойдёт через мост"));
+   }else{
+    string code=results.FirstOrDefault(r=>r.Verdict.Status!=BypassStatus.Follows).Verdict?.Code??"OTHER";
+    Verdict(Theme.Muted,()=>UnknownLine(code));
    }
    UpdateBrowserNote();
-   browserOpen.Visible=v.Status!=BypassStatus.Follows&&BrowserCatalog.CanOpenSettings(info,browserUi.Environment);
+   browserOpen.Visible=bypass.Any(b=>b.Info!=null&&BrowserCatalog.CanOpenSettings(b.Info,browserUi.Environment))||(browserInfo!=null&&!allFollow&&BrowserCatalog.CanOpenSettings(browserInfo,browserUi.Environment));
    browserOpen.SetFill(browserBypasses&&browserOpen.Visible?Theme.Accent:Theme.Raised);
    browserContinue.SetFill(browserBypasses&&browserForScope?Theme.Raised:Theme.Accent);
    LayoutBrowserPanel();
+  }
+  string BrowserSummaryShort(){
+   var sel=settings.GetSelectedBrowsers();
+   if(sel.Length==0)return L.En?"Browser":"Браузер";
+   if(sel.Length==1){
+    string id=sel[0];
+    return id=="other"?(L.En?"Browser":"Браузер"):BrowserCatalog.NameOf(id).Replace("Google ","").Replace("Microsoft ","").Replace("Mozilla ","");
+   }
+   if(sel.Length==2){
+    string a=BrowserCatalog.NameOf(sel[0]).Replace("Google ","").Replace("Microsoft ","").Replace("Mozilla ","");
+    string b=BrowserCatalog.NameOf(sel[1]).Replace("Google ","").Replace("Microsoft ","").Replace("Mozilla ","");
+    return a+"+"+b;
+   }
+   return L.En?(sel.Length+" browsers"):(sel.Length+" брауз.");
   }
   static string UnknownLine(string code){
    switch(code){
@@ -266,19 +343,22 @@ namespace AntigravityGeminiDns {
     default:return L.T("Не удалось определить: браузер не проверяется");
    }
   }
-  void UpdateBrowserButtons(){browserContinue.Enabled=browserList.SelectedIndex>=0;browserRecheck.Enabled=true;}
+  void UpdateBrowserButtons(){browserContinue.Enabled=browserList.SelectedIds.Count>0;browserRecheck.Enabled=true;}
   string serviceBrowserIdentity;
   Bitmap serviceBrowserIcon;
   void UpdateBrowserRow(){
-   string chosenName=string.IsNullOrEmpty(settings.Browser)?L.T("Не выбран"):BrowserShortName;
+   var sel=settings.GetSelectedBrowsers();
+   string chosenName=sel.Length==0?L.T("Не выбран"):BrowserSummaryShort();
    browserRow.Subtitle="";
    browserRow.RightValue=chosenName;
-   if(settingsTip!=null)settingsTip.SetToolTip(browserRow,string.IsNullOrEmpty(settings.Browser)?L.T("Выберите браузер для проверки обхода DNS"):BrowserCatalog.NameOf(settings.Browser));
+   if(settingsTip!=null)settingsTip.SetToolTip(browserRow,sel.Length==0?L.T("Выберите браузеры для проверки обхода DNS"):string.Join(", ",sel.Select(BrowserCatalog.NameOf)));
    scopeSel.Items=ScopeItems();
-   if(serviceBrowserIdentity==settings.Browser)return;
-   serviceBrowserIdentity=settings.Browser;serviceBrowserIcon?.Dispose();serviceBrowserIcon=null;scopeSel.BrowserIcon=null;
+   string idKey=string.Join(",",sel);
+   if(serviceBrowserIdentity==idKey)return;
+   serviceBrowserIdentity=idKey;serviceBrowserIcon?.Dispose();serviceBrowserIcon=null;scopeSel.BrowserIcon=null;
    try{
-    var chosen=BrowserCatalog.Detect(browserUi.Environment).FirstOrDefault(b=>b.Id==settings.Browser);
+    string first=sel.FirstOrDefault();
+    var chosen=string.IsNullOrEmpty(first)?null:BrowserCatalog.Detect(browserUi.Environment).FirstOrDefault(b=>b.Id==first);
     if(chosen!=null&&windowSession.Interactive)serviceBrowserIcon=browserUi.LoadIcon(chosen.Exe);
    }catch{}
    scopeSel.BrowserIcon=serviceBrowserIcon;scopeSel.Invalidate();
@@ -286,16 +366,19 @@ namespace AntigravityGeminiDns {
 
   // The only thing the program starts here: the browser's own program with its settings address, when the user presses the button.
   void OpenBrowserSettings(){
-   var info=browserInfo;if(info==null||!BrowserCatalog.CanOpenSettings(info,browserUi.Environment))return;
-   Log("Открываю настройку браузера: "+info.Name);
-   if(browserUi.IsElevated){Log("Окно запущено с правами администратора: браузер не запускаю, адрес настройки только копирую.");}
-   else{
-    try{browserUi.LaunchSettings(info);}
-    catch(Exception e){Log("Не удалось открыть настройку браузера: "+e.Message);return;}
+   var targets=(bypassingBrowsers.Count>0?bypassingBrowsers:new List<BrowserInfo>{browserInfo}).Where(b=>b!=null&&BrowserCatalog.CanOpenSettings(b,browserUi.Environment)).ToList();
+   if(targets.Count==0)return;
+   foreach(var info in targets){
+    Log("Открываю настройку браузера: "+info.Name);
+    if(browserUi.IsElevated){Log("Окно запущено с правами администратора: браузер не запускаю, адрес настройки только копирую.");}
+    else{
+     try{browserUi.LaunchSettings(info);}
+     catch(Exception e){Log("Не удалось открыть настройку браузера: "+e.Message);}
+    }
    }
-   // Some browsers do not take an internal address (edge://, chrome://) from the command line; the address is also put on the clipboard for the address bar.
-   if(!string.IsNullOrEmpty(info.SettingsUrl)){
-    try{browserUi.CopySettingsAddress(info.SettingsUrl);}catch(Exception e){Log("Адрес не скопирован: "+e.Message);return;}
+   var firstUrl=targets.Select(t=>t.SettingsUrl).FirstOrDefault(u=>!string.IsNullOrEmpty(u));
+   if(!string.IsNullOrEmpty(firstUrl)){
+    try{browserUi.CopySettingsAddress(firstUrl);}catch(Exception e){Log("Адрес не скопирован: "+e.Message);return;}
     Flash(browserOpen,L.T("Адрес скопирован: вставьте его в адресную строку"),3500);
    }
   }

@@ -785,6 +785,7 @@ namespace AntigravityGeminiDns {
     return;
    }
    if(CatalogCli.IsCommand(args)){CatalogCli.Validate(args);return;}
+   if(PatcherCli.IsCommand(args)){PatcherCli.Validate(args);return;}
    if(args.Any(a=>string.Equals(a,"--apply-update",StringComparison.OrdinalIgnoreCase))){
     if(args[0]!="--apply-update")throw new ArgumentException("--apply-update must be standalone");
     bool hasT=false,hasP=false,hasS=false;
@@ -997,6 +998,7 @@ namespace AntigravityGeminiDns {
     ValidateCliArgs(args);
     if(args.Length==3&&args[0]=="--catalog-local-ui"){RuntimeCatalog.Configure(args[1],args[2]);catalogUiIdentity=EvidenceContext.Hash(Path.GetFullPath(args[1])+"|"+Path.GetFullPath(args[2]));args=Array.Empty<string>();}
     if(CatalogCli.TryRun(args,out int catalogExit))return catalogExit;
+    if(PatcherCli.TryHandle(args,out int patcherExit))return patcherExit;
     #if TESTS
 if(args.Length==1&&args[0]=="--assisted-contract-test")return OfflineTests.RunAssistedTests();
 #endif

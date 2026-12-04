@@ -89,9 +89,16 @@ namespace AntigravityGeminiDns {
     if(result==0&&Visible&&!ShowWithoutActivation)Activate();
    }
   }
+  bool PatchWriteBusy=>patchBusyKind==PatchBusyKind.Applying||patchBusyKind==PatchBusyKind.Restoring;
+  bool PatchReadBusy=>patchBusyKind==PatchBusyKind.Scanning||patchBusyKind==PatchBusyKind.DryRun;
   internal bool AbortedBusyOnClose{get;private set;}
   void OnFormClosing(object s,FormClosingEventArgs e){
    SaveWindowPosition();
+   if(PatchWriteBusy&&windowSession.Interactive&&e.CloseReason==CloseReason.UserClosing){
+    e.Cancel=true;exiting=false;
+    MessageBox.Show(this,L.T("Идёт запись или восстановление файла патча. Дождитесь завершения операции, чтобы избежать повреждения файла."),Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+    return;
+   }
    if(windowSession.Interactive&&!exiting&&e.CloseReason==CloseReason.UserClosing&&settings.CloseToTray&&tray!=null){
     e.Cancel=true;Hide();
     if(!settings.TrayHintShown){settings.TrayHintShown=true;SaveSettings();try{tray.ShowBalloonTip(3000,"Claude DNS",L.T("Программа осталась в трее. Выход — в меню значка."),ToolTipIcon.Info);}catch{}}
@@ -99,6 +106,8 @@ namespace AntigravityGeminiDns {
    }
    // Windows shutdown or log-off is never held by a dialog: the operation is cancelled and its journal is recovered on the next start.
    if(busy||benchRunning){if(windowSession.Interactive&&e.CloseReason==CloseReason.UserClosing&&MessageBox.Show(this,L.T("Операция ещё идёт. Прервать её и закрыть программу?"),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){e.Cancel=true;exiting=false;return;}if(busy)AbortedBusyOnClose=true;reportCts?.Cancel();currentCts?.Cancel();benchCts?.Cancel();}
+   if(PatchWriteBusy)AbortedBusyOnClose=true;
+   if(PatchReadBusy)patchCts?.Cancel();
   }
   void OnUserPreferenceChanged(object s,Microsoft.Win32.UserPreferenceChangedEventArgs e){
    Motion.RefreshFromSystem(windowSession.Interactive);
@@ -109,10 +118,11 @@ namespace AntigravityGeminiDns {
     try{Microsoft.Win32.SystemEvents.UserPreferenceChanged-=OnUserPreferenceChanged;}catch{}
     try{currentCts?.Cancel();currentCts?.Dispose();}catch(ObjectDisposedException){}
     try{benchCts?.Cancel();benchCts?.Dispose();}catch(ObjectDisposedException){}
+    try{patchCts?.Cancel();patchCts?.Dispose();}catch(ObjectDisposedException){}
     try{updateCts?.Cancel();updateCts?.Dispose();}catch(ObjectDisposedException){}
     try{lifeCts.Cancel();lifeCts.Dispose();}catch(ObjectDisposedException){}
     showRegistration?.Unregister(null);showRegistration=null;StopHealth();assistedBackend?.Dispose();
-    currentCts=null;benchCts=null;updateCts=null;startupTimer?.Stop();startupTimer?.Dispose();startupTimer=null;benchTimer.Dispose();pingTimer?.Dispose();if(tray!=null){tray.Visible=false;var tm=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tm?.Font?.Dispose();tm?.Dispose();tray.Dispose();}
+    currentCts=null;benchCts=null;patchCts=null;updateCts=null;startupTimer?.Stop();startupTimer?.Dispose();startupTimer=null;benchTimer.Dispose();pingTimer?.Dispose();if(tray!=null){tray.Visible=false;var tm=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tm?.Font?.Dispose();tm?.Dispose();tray.Dispose();}
     serviceBrowserIcon?.Dispose();serviceBrowserIcon=null;scopeSel.BrowserIcon=null;
     Icon=null;iconOn?.Dispose();iconOff?.Dispose();iconOn=iconOff=null;trayOn?.Dispose();trayOff?.Dispose();foreach(var dot in trayDots.Values)dot.Dispose();trayDots.Clear();
    }
@@ -145,6 +155,8 @@ namespace AntigravityGeminiDns {
    if(keyData==Keys.Escape&&detailsPanel!=null&&detailsPanel.Visible){detailsPanel.Visible=false;LeaveOverlayFocus();return true;}
    if(keyData==Keys.Escape&&doctorRunning){doctorCts?.Cancel();return true;}
    if(keyData==Keys.Escape&&busy){reportCts?.Cancel();currentCts?.Cancel();return true;}
+   if(keyData==Keys.Escape&&PatchReadBusy){patchCts?.Cancel();return true;}
+   if(keyData==Keys.Escape&&PatchWriteBusy)return true;
    if(keyData==Keys.F6){var _=DoctorAsync();return true;}
    if(keyData==Keys.F5&&!busy){var _=RefreshStatus();return true;}
    if((keyData&Keys.Control)==Keys.Control){int n=(int)(keyData&Keys.KeyCode)-(int)Keys.D1;if(n>=0&&n<NavBar.Count&&(keyData&~Keys.KeyCode)==Keys.Control){nav.Selected=n;return true;}}

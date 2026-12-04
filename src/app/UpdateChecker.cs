@@ -462,10 +462,9 @@ namespace AntigravityGeminiDns {
    try {
     if(useProtectedRoot){
      string parent=Path.GetDirectoryName(root);
-     if(!string.IsNullOrEmpty(parent))Directory.CreateDirectory(parent);
-     Directory.CreateDirectory(root);
-     Directory.CreateDirectory(stageDir);
-     PatcherNativeIo.VerifyNoReparseInPath(stageDir,allowMissingTail:false);
+     if(!string.IsNullOrEmpty(parent))PatchJournal.EnsureProtectedDirectory(parent);
+     PatchJournal.EnsureProtectedDirectory(root);
+     PatchJournal.EnsureProtectedDirectory(stageDir);
     }else{
      PatcherNativeIo.VerifyNoReparseInPath(root,allowMissingTail:true);
      Directory.CreateDirectory(stageDir);

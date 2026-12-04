@@ -17,7 +17,7 @@ namespace AntigravityGeminiDns {
   sealed class ProfileItem{public string Name,Label,Template,Slot;public string SelectionId=>Custom?AppSettings.CustomProfileId:Name;public string[] Servers;public bool Custom=>false;public bool Experimental,Reserve,Retired;
    public ProfileSpec ToSpec()=>new ProfileSpec{Id=SelectionId,Slot=Slot,Template=Template,Servers=Servers,Custom=Custom,Experimental=Experimental,Reserve=Reserve};}
   const int W=376,H=564,ChromeH=34,HeaderH=8,NavH=54,PageBottom=468;
-  const int TabBridge=0,TabBench=1,TabSettings=2,TabInfo=3;
+  const int TabBridge=0,TabBench=1,TabPatch=2,TabSettings=3,TabInfo=4;
   const string Credit="@narechiyaprincess";
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr hwnd,string app,string ids);
   [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
@@ -136,7 +136,7 @@ namespace AntigravityGeminiDns {
    // No page has a header: the bar below says where you are, and the logo is on the main page and in the window icon.
    for(int i=0;i<pages.Length;i++){pages[i]=i==TabBridge?new BridgeHeroPage{BackColor=Theme.Bg}:new Panel{BackColor=Theme.Bg};pages[i].HandleCreated+=(sender,__)=>{try{SetWindowTheme(((Control)sender).Handle,"DarkMode_Explorer",null);}catch{}};Controls.Add(pages[i]);}
    nav.Bounds=new Rectangle(0,H-NavH,W,NavH);Controls.Add(nav);BuildChrome();
-   BuildProfiles();BuildMain(pages[TabBridge]);BuildBench(pages[TabBench]);BuildSettings(pages[TabSettings]);BuildLogs();BuildInfo(pages[TabInfo]);BuildDetails();BuildBrowserPanel();BuildServiceStatus(pages[TabBridge]);
+   BuildProfiles();BuildMain(pages[TabBridge]);BuildBench(pages[TabBench]);BuildSettings(pages[TabSettings]);BuildLogs();BuildPatch(pages[TabPatch]);BuildInfo(pages[TabInfo]);BuildDetails();BuildBrowserPanel();BuildServiceStatus(pages[TabBridge]);
    RememberPageWidths();ApplyTab();
 
    int idx=profiles.FindIndex(p=>p.SelectionId==settings.Profile);
@@ -186,6 +186,7 @@ namespace AntigravityGeminiDns {
     pages[i].Bounds=i==TabBridge?new Rectangle(0,(int)Math.Round(ChromeH*s),(int)Math.Round(W*s),(int)Math.Round((PageBottom+HeaderH)*s)):new Rectangle(0,(int)Math.Round((ChromeH+HeaderH)*s),(int)Math.Round(W*s),(int)Math.Round((PageBottom-HeaderH)*s));
    }
    FitServiceViewport();
+   if(sel==TabPatch)OnPatchTabEntered();
    if(tabClock!=null){long ms=tabClock.ElapsedMilliseconds;PerfLog.Mark("tab "+sel+" applied in "+ms+" ms");EventHandler idle=null;idle=(_,__)=>{Application.Idle-=idle;PerfLog.Mark("tab "+sel+" idle after "+tabClock.ElapsedMilliseconds+" ms");};Application.Idle+=idle;}
   }
 

@@ -36,6 +36,7 @@ namespace AntigravityGeminiDns {
   public bool MaskSensitive=true;  // mask IPs, local paths, VPN adapter names and Port 53 processes by default
   public string SelectedServices;
   public string[] EffectiveRules=Array.Empty<string>();
+  public PatchTargetStatus[] PatchStatuses=Array.Empty<PatchTargetStatus>();
   public string[] RecentLogs=Array.Empty<string>();
   public string DiagnosisJson;     // the engine's `diagnose` output, or null when it was not run / failed
   public string DiagnosisCode;
@@ -210,6 +211,11 @@ namespace AntigravityGeminiDns {
    sb.AppendLine();
    sb.AppendLine(L.T("== Самодиагностика по слоям =="));
    sb.AppendLine(string.IsNullOrWhiteSpace(r.DoctorText)?L.T("  не выполнена"):r.DoctorText.TrimEnd());
+   if(r.PatchStatuses!=null&&r.PatchStatuses.Length>0) {
+    sb.AppendLine();
+    sb.AppendLine(L.T("== Состояние патчера =="));
+    foreach(var ps in r.PatchStatuses)if(ps!=null)sb.AppendLine("  "+ps.DisplayName+": "+ps.State+" ["+ps.ReasonCode+"] | v="+(ps.Version??"?")+" | backup="+(ps.HasVaultBackup?"yes":"no")+" | sig="+ps.SignatureState+(string.IsNullOrWhiteSpace(ps.TargetPath)?"":" | "+ps.TargetPath));
+   }
    if(r.RecentLogs!=null&&r.RecentLogs.Length>0) {
     sb.AppendLine();
     sb.AppendLine(L.T("== Последние предупреждения и ошибки =="));

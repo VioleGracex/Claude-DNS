@@ -89,11 +89,11 @@ namespace AntigravityGeminiDns {
   static AppSettings Clone(AppSettings c)=>new AppSettings{
    Language=c.Language,Notify=c.Notify,CloseToTray=c.CloseToTray,StartHidden=c.StartHidden,Core=c.Core,Gemini=c.Gemini,Ide=c.Ide,Cli=c.Cli,Google=c.Google,Profile=c.Profile,ProfileIdentityVersion=c.ProfileIdentityVersion,
    CustomName=c.CustomName,CustomServers=c.CustomServers,CustomTemplate=c.CustomTemplate,AutoFailover=c.AutoFailover,AutoCheckUpdates=c.AutoCheckUpdates,GuardClaude=c.GuardClaude,
-   Browser=c.Browser,TrayHintShown=c.TrayHintShown,PreviousCopy=c.PreviousCopy,WinX=c.WinX,WinY=c.WinY,LastAddrSource=c.LastAddrSource,
+   Browser=c.Browser,Browsers=c.Browsers!=null?new System.Collections.Generic.List<string>(c.Browsers):new System.Collections.Generic.List<string>(),TrayHintShown=c.TrayHintShown,PreviousCopy=c.PreviousCopy,WinX=c.WinX,WinY=c.WinY,LastAddrSource=c.LastAddrSource,
    LastAddrTime=c.LastAddrTime,LastAddrServers=c.LastAddrServers,LastAddrTemplate=c.LastAddrTemplate,SavedAddrs=c.SavedAddrs,Pool=c.Pool,
    LastUpdateCheckUtc=c.LastUpdateCheckUtc,LastUpdateLatestVersion=c.LastUpdateLatestVersion,LastUpdateReleaseUrl=c.LastUpdateReleaseUrl,
    AutostartPath=c.AutostartPath,
-   PatchAntigravityPath=c.PatchAntigravityPath,PatchIdePath=c.PatchIdePath,PatchCliPath=c.PatchCliPath};
+   PatchAntigravityPath=c.PatchAntigravityPath,PatchIdePath=c.PatchIdePath,PatchCliPath=c.PatchCliPath,PatchClaudeCliPath=c.PatchClaudeCliPath,PatchClaudeDesktopPath=c.PatchClaudeDesktopPath};
  }
 }
 

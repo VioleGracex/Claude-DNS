@@ -31,7 +31,7 @@ namespace AntigravityGeminiDns {
    b.Controls.Add(MakeLabel(L.T("ПРОГРАММА"),Theme.Muted,Theme.FontSection(),new Rectangle(0,8,cw,16)));
    langRow.Icon=IconKind.Globe;langRow.ShowIconTile=false;langRow.Text=L.T("Язык");langRow.Subtitle="";langRow.Font=Theme.FontBody();langRow.Cursor=Cursors.Default;langRow.Bounds=new Rectangle(0,26,cw-150,32);langRow.ShowChevron=false;langRow.TabStop=false;b.Controls.Add(langRow);
    langSel.Items=new[]{"Русский","English"};langSel.Font=Theme.FontBody();langSel.Bounds=new Rectangle(cw-142,29,142,26);b.Controls.Add(langSel);langSel.BringToFront();
-   browserRow.Icon=IconKind.Compass;browserRow.ShowIconTile=false;browserRow.Text=L.T("Браузер для Google");browserRow.Subtitle="";browserRow.Font=Theme.FontBody();browserRow.ShowChevron=true;browserRow.Cursor=Cursors.Hand;browserRow.AccessibleRole=AccessibleRole.Link;browserRow.TabStop=true;browserRow.Divider=false;browserRow.Bounds=new Rectangle(0,58,cw,32);b.Controls.Add(browserRow);UpdateBrowserRow();
+   browserRow.Icon=IconKind.Compass;browserRow.ShowIconTile=false;browserRow.Text=L.T("Браузеры");browserRow.Subtitle="";browserRow.Font=Theme.FontBody();browserRow.ShowChevron=true;browserRow.Cursor=Cursors.Hand;browserRow.AccessibleRole=AccessibleRole.Link;browserRow.TabStop=true;browserRow.Divider=false;browserRow.Bounds=new Rectangle(0,58,cw,32);b.Controls.Add(browserRow);UpdateBrowserRow();
    browserRow.Click+=(_,__)=>ShowBrowserPanel(false);
    // v1.3 opt-in: a confirmed provider failure is offered, never switched
    tgFailover.Icon=IconKind.Sliders;tgFailover.ShowIconTile=false;tgFailover.Text=L.T("Предлагать резерв");tgFailover.Subtitle="";tgFailover.Font=Theme.FontBody();tgFailover.Divider=false;tgFailover.Bounds=new Rectangle(0,90,cw,32);b.Controls.Add(tgFailover);
@@ -126,7 +126,7 @@ namespace AntigravityGeminiDns {
     if(titleFn!=null)statusLabel.Text=titleFn();
     if(benchFn!=null)benchStatus.Text=benchFn();
     RelabelInfoPage();RelabelLogsPanel();
-    UpdateDetailsText();UpdateButtons();UpdateAutostartNote();UpdateBrowserRow();
+    UpdateDetailsText();UpdateButtons();UpdateAutostartNote();UpdateBrowserRow();RelabelPatchPage();
     LayoutSettings();FitServiceViewport();
     if(lastBench!=null)ApplyBenchResults(lastBench);
     if(trayOpen!=null){trayOpen.Text=L.T("Открыть окно");trayFix.Text=L.T("Починить мост");trayExit.Text=L.T("Выход");}

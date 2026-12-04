@@ -228,6 +228,7 @@ namespace AntigravityGeminiDns {
     cts.Token.ThrowIfCancellationRequested();
     if(IsDisposed||captured.Context==null||captured.Revision!=Volatile.Read(ref evidenceSerial)||captured.Context!=HealthContext()||selected.SelectionId!=Current.SelectionId||english!=L.En){if(!IsDisposed)Log(L.En?"Support report discarded: context changed; retry.":"Отчёт отменён: условия изменились; повторите подготовку.");return;}
     input.DiagnosisJson=diagnosis.Code==0?diagnosis.Output:null;input.DiagnosisCode=diagnosis.Code==0?null:CodeOfOutput(diagnosis.Output??"");input.DoctorText=doctor.ToText();
+    try{var patchOpts=BuildPatchScanOptions();input.PatchStatuses=await Task.Run(()=>PatchScanner.Scan(patchOpts).ToArray(),cts.Token);}catch(OperationCanceledException){throw;}catch{}
     string text=SupportReport.Prepare(input,ctx);
     reportMaskRegenerator=mask=>{input.MaskSensitive=mask;return SupportReport.Prepare(input,ctx);};
     if(!IsDisposed)diagnosticUi.PreviewReport(text);

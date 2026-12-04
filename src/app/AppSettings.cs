@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace AntigravityGeminiDns {
@@ -17,7 +18,13 @@ namespace AntigravityGeminiDns {
   [System.Text.Json.Serialization.JsonIgnore]public bool EffectiveCore=>Core||Ide||Cli;
   public string Language="ru";   // "ru" or "en"; switching restarts the program
   [System.Text.Json.Serialization.JsonIgnore]public bool NoSave;   // a render run or the self-test works on defaults and never writes the owner's file
-  public string Browser="";   // the browser used for Google (BrowserCatalog id, "other" or empty); only read from the system, never changed there
+  public string Browser="";   // primary browser id (legacy single-select compatibility)
+  public List<string> Browsers=new List<string>();   // multi-browser selection
+  public string[] GetSelectedBrowsers()=>Browsers!=null&&Browsers.Count>0?Browsers.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray():(!string.IsNullOrWhiteSpace(Browser)?new[]{Browser}:Array.Empty<string>());
+  public void SetSelectedBrowsers(IEnumerable<string> ids){
+   Browsers=(ids??Array.Empty<string>()).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+   Browser=Browsers.FirstOrDefault()??"";
+  }
   public bool TrayHintShown;
   public string AutostartPath="";              // the exe the user chose for autostart («Файл автозапуска»); empty = this running copy
   public string PreviousCopy="";               // the exe the autostart entry named before it was moved here; offered for deletion, never deleted on its own
@@ -37,7 +44,7 @@ namespace AntigravityGeminiDns {
   public bool AutoCheckUpdates=false;
   public bool GuardClaude=true;   // close Claude Desktop & CLI and enforce Firewall kill-switch when bridge is down
   public string LastUpdateCheckUtc="",LastUpdateLatestVersion="",LastUpdateReleaseUrl="";
-  public string PatchAntigravityPath="",PatchIdePath="",PatchCliPath="";
+  public string PatchAntigravityPath="",PatchIdePath="",PatchCliPath="",PatchClaudeCliPath="",PatchClaudeDesktopPath="";
   public static string UserDataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppIdentity.StorageName);
   internal static string FilePath=>Path.Combine(UserDataDir,"settings.json");
   // a file that cannot be used (broken, wrong types, a newer version) gives the defaults; the file is kept as a dated copy and the reason is noted in LoadNote
@@ -69,7 +76,7 @@ namespace AntigravityGeminiDns {
   }
   public void ResetToDefaults(bool preserveActiveBridgeScope=false,string preserveProfile=null){
    CloseToTray=true;StartHidden=true;Notify=true;
-   Language="ru";Browser="";TrayHintShown=false;AutostartPath="";PreviousCopy="";
+   Language="ru";Browser="";Browsers=new List<string>();TrayHintShown=false;AutostartPath="";PreviousCopy="";
    CustomName="";CustomServers="";CustomTemplate="";
    WinX=int.MinValue;WinY=int.MinValue;
    LastAddrSource="";LastAddrTime="";LastAddrServers="";LastAddrTemplate="";
@@ -77,7 +84,7 @@ namespace AntigravityGeminiDns {
    SettingsVersion=SettingsRecovery.CurrentVersion;ProfileIdentityVersion=1;
    AutoFailover=false;AutoCheckUpdates=false;GuardClaude=true;
    LastUpdateCheckUtc="";LastUpdateLatestVersion="";LastUpdateReleaseUrl="";
-   PatchAntigravityPath="";PatchIdePath="";PatchCliPath="";
+   PatchAntigravityPath="";PatchIdePath="";PatchCliPath="";PatchClaudeCliPath="";PatchClaudeDesktopPath="";
    if(!preserveActiveBridgeScope){
     Core=true;Ide=true;Cli=true;Gemini=true;Google=false;
     Profile=ProfileCatalog.BuiltIn.Default;

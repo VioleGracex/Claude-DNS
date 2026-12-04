@@ -191,7 +191,7 @@ namespace AntigravityGeminiDns {
    }
   }
 
-  bool UpdateRestartBlocked=>busy||benchRunning||recoveryNeeded;
+  bool UpdateRestartBlocked=>busy||benchRunning||PatchWriteBusy||recoveryNeeded;
 
   async Task InstallUpdateAsync() {
    if(updateInstalling||updateChecking||IsDisposed||Disposing)return;

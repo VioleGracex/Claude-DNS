@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "default": "luma.dagami.ru",
-  "targets": ["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai"],
-  "geminiTargets": ["claude.com", "sso.claude.com", "downloads.claude.ai", "assets-proxy.anthropic.com"],
-  "googleTargets": [".anthropic.com", ".claude.ai", ".claude.com", ".claudeusercontent.com"],
-  "version": "2026.12.04.1-claude",
+  "targets": ["api.anthropic.com", "platform.claude.com", "claude.ai", "daily-cloudcode-pa.googleapis.com", "generativelanguage.googleapis.com"],
+  "geminiTargets": ["claude.com", "sso.claude.com", "assets-proxy.anthropic.com"],
+  "googleTargets": [".anthropic.com", ".claude.ai", ".claude.com", ".claudeusercontent.com", ".google.com", ".googleapis.com", ".gstatic.com", ".googleusercontent.com"],
+  "version": "2026.12.04.2-unified",
   "updated": "2026-12-04",
-  "policy": "A server IP is pinned only after: (1) the host name resolved identically by the system resolver and public DoH cross-checks, (2) TLS on the provider NAME validated with the default certificate chain, (3) an RFC 8484 DoH query was answered. Enabling the bridge still runs the full preflight (DoH + TLS to the answer IP for all active Claude/Anthropic domains) and refuses on failure.",
+  "policy": "A server IP is pinned only after: (1) the host name resolved identically by the system resolver and public DoH cross-checks, (2) TLS on the provider NAME validated with the default certificate chain, (3) an RFC 8484 DoH query was answered. Enabling the bridge still runs the full preflight (DoH + TLS to the answer IP for all active Claude/Anthropic and Antigravity domains) and refuses on failure.",
   "profiles": [
     {
       "id": "dns.malw.link", "slot": "P1", "aliases": [],

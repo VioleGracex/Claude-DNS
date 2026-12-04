@@ -351,13 +351,13 @@ namespace AntigravityGeminiDns {
   }
   static string ScopeName(BridgeScope v){
    var parts=new List<string>();
-   if(v.HasFlag(BridgeScope.Core)||v.HasFlag(BridgeScope.Cli)||v.HasFlag(BridgeScope.Ide))parts.Add("Claude CLI");
+   if(v.HasFlag(BridgeScope.Core)||v.HasFlag(BridgeScope.Cli)||v.HasFlag(BridgeScope.Ide))parts.Add("Claude CLI + AG");
    if(v.HasFlag(BridgeScope.Gemini))parts.Add("Claude Desktop");
-   if(v.HasFlag(BridgeScope.Google))parts.Add(L.En?"browser":"браузер");
-   return parts.Count==0?"Claude CLI":string.Join("/",parts);
+   if(v.HasFlag(BridgeScope.Google))parts.Add(L.En?"browsers":"браузеры");
+   return parts.Count==0?"Claude CLI + AG":string.Join("/",parts);
   }
-  string BrowserShortName=>string.IsNullOrEmpty(settings.Browser)||settings.Browser=="other"?(L.En?"Browser":"Браузер"):BrowserCatalog.NameOf(settings.Browser).Replace("Google ","").Replace("Microsoft ","").Replace("Mozilla ","");
-  string[] ScopeItems()=>new[]{"Claude CLI","Claude Desktop",BrowserShortName};
+  string BrowserShortName=>BrowserSummaryShort();
+  string[] ScopeItems()=>new[]{"Claude CLI + AG","Claude Desktop",BrowserShortName};
   readonly bool?[] scopeInstalled=new bool?[]{true,true,true};
   bool appScanStarted;
   async Task RefreshInstalledAppsAsync(){
@@ -389,15 +389,15 @@ namespace AntigravityGeminiDns {
    }catch{}
   }
   static string[] ScopeTips()=>new[]{
-   L.T("Домены Claude CLI (api.anthropic.com, platform.claude.com, console.anthropic.com, claude.ai)."),
-   L.T("Домены Claude Desktop (claude.com, sso.claude.com, downloads.claude.ai, assets-proxy.anthropic.com)."),
-   L.T("Все домены Claude и Anthropic в браузере (.anthropic.com, .claude.ai, .claude.com, .claudeusercontent.com).")
+   L.T("Домены Claude CLI и Antigravity (api.anthropic.com, platform.claude.com, claude.ai, daily-cloudcode-pa, generativelanguage)."),
+   L.T("Домены Claude Desktop (claude.com, sso.claude.com, assets-proxy.anthropic.com)."),
+   L.T("Все домены Claude и Google в выбранных браузерах (.anthropic.com, .claude.ai, .google.com и др.).")
   };
   string[] BuildScopeTips(ServiceTileState[] states){
    var bases=new[]{
-    L.T("Claude CLI (api.anthropic.com, platform.claude.com, claude.ai)"),
+    L.T("Claude CLI + Antigravity (api.anthropic.com, claude.ai, cloudcode-pa)"),
     L.T("Claude Desktop (claude.com, sso.claude.com, assets-proxy)"),
-    L.T("Браузер / все домены Claude (.anthropic.com, .claude.ai, .claudeusercontent.com)")
+    L.T("Мульти-браузер (.anthropic.com, .claude.ai, .google.com)")
    };
    var tips=new string[ServicePicker.Count];
    for(int i=0;i<ServicePicker.Count;i++){

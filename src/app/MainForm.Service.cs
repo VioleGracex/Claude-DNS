@@ -396,6 +396,9 @@ namespace AntigravityGeminiDns {
       int width=page.ClientSize.Width;
       LayoutInfo();
       if(page.ClientSize.Width!=width)LayoutInfo();
+     }else if(i==TabPatch){
+      page.AutoScrollMinSize=Size.Empty;FitWidths();int need=LayoutPatch();
+      if(need>page.ClientSize.Height){page.AutoScrollMinSize=new Size(0,need);FitWidths();LayoutPatch();}
      }else if(i==TabBench){
       LayoutBench();
      }else{
