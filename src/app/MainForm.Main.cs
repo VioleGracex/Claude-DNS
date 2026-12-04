@@ -64,15 +64,15 @@ namespace AntigravityGeminiDns {
    bool trayCaution=Checking||evidenceUncertain||altHostsActive||(isActive&&(!ServiceReady||ServiceHasWarnings||partialBridge||trustRevokedWhileActive));
    var trayState=TrayColor.From(isActive||altHostsActive,trayCaution,busy,recoveryNeeded,showFix);
    string working=L.T("Выполняю…")+(recoveryNeeded?" · "+L.T("требуется восстановление"):"");
-   string trayTip=busy?"AGDNS — "+working
-    :evidenceUncertain?L.T("AGDNS — требуется проверка")
-    :trustRevokedWhileActive?L.T("AGDNS — требуется перепроверка")
-    :(ServiceHasWarnings||partialBridge)?L.T("AGDNS — мост подключён частично")
-    :altHostsActive&&!isActive?L.T("AGDNS — запасной режим активен")
-    :checkedReady?L.T("AGDNS — мост подключён")+(speed!=null&&speed.Ms>=0?L.T(", пинг ")+speed.Ms+L.T(" мс"):"")
-    :isActive?L.T("AGDNS — правила применены; доступ не проверен")
-    :recoveryNeeded?L.T("AGDNS — требуется восстановление")
-    :L.T("AGDNS — мост отключён");
+   string trayTip=busy?"AI DNS — "+working
+    :evidenceUncertain?L.T("AI DNS — требуется проверка")
+    :trustRevokedWhileActive?L.T("AI DNS — требуется перепроверка")
+    :(ServiceHasWarnings||partialBridge)?L.T("AI DNS — мост подключён частично")
+    :altHostsActive&&!isActive?L.T("AI DNS — запасной режим активен")
+    :checkedReady?L.T("AI DNS — мост подключён")+(speed!=null&&speed.Ms>=0?L.T(", пинг ")+speed.Ms+L.T(" мс"):"")
+    :isActive?L.T("AI DNS — правила применены; доступ не проверен")
+    :recoveryNeeded?L.T("AI DNS — требуется восстановление")
+    :L.T("AI DNS — мост отключён");
    string trayStat=L.T("Мост: ")+(busy?working
     :showFix?L.T("требует починки")
     :evidenceUncertain?L.T("проверка неполна")
@@ -651,8 +651,8 @@ namespace AntigravityGeminiDns {
       var scope=tgs.EnumerateArray().Select(x=>x.GetString()).Where(x=>x!=null).ToList();
       var sc=ReconcileJournalScope(scope,ScopeNow);
       activeBridgeScope=sc;
-      if(scopePendingApply&&sc!=BridgeScope.None&&SameEffectiveTargets(ScopeNow,sc))scopePendingApply=false;
-      if(scope.Count>0&&sc!=BridgeScope.None&&!scopePendingApply&&sc!=ScopeNow)SetScope(sc);
+      if(sc!=BridgeScope.None&&SameEffectiveTargets(ScopeNow,sc))scopePendingApply=false;
+      if(scope.Count>0&&sc!=BridgeScope.None&&!scopePendingApply&&!SameEffectiveTargets(sc,ScopeNow))SetScope(sc);
      }else if(!needsRestore){activeBridgeScope=BridgeScope.None;scopePendingApply=false;}
      addrSource=active?AddressSourceText(status,pTmpl):"";
      activeTemplate=active?pTmpl:null;activeServers=active&&status.TryGetProperty("Servers",out var asv)&&asv.ValueKind==JsonValueKind.Array?asv.EnumerateArray().Select(x=>x.GetString()).Where(x=>!string.IsNullOrEmpty(x)).ToArray():new string[0];

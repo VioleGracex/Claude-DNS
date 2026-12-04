@@ -18,7 +18,7 @@ namespace AntigravityGeminiDns {
   void BuildChrome(){
    windowBar.BackColor=Theme.Bg;windowBar.TabStop=false;Controls.Add(windowBar);
    windowMark.TabStop=false;windowBar.Controls.Add(windowMark);
-   windowTitle.Text="AGDNS";windowTitle.Font=Theme.F(9f,true);windowTitle.ForeColor=Theme.Text;
+   windowTitle.Text="AI DNS";windowTitle.Font=Theme.F(9f,true);windowTitle.ForeColor=Theme.Text;
    windowTitle.TextAlign=ContentAlignment.MiddleLeft;windowTitle.BackColor=Theme.Bg;windowTitle.UseMnemonic=false;windowBar.Controls.Add(windowTitle);
    windowVersion.Text="";windowVersion.Visible=false;windowVersion.Font=Theme.F(8.25f);windowVersion.ForeColor=Theme.Muted;
    windowVersion.TextAlign=ContentAlignment.MiddleLeft;windowVersion.BackColor=Theme.Bg;windowVersion.UseMnemonic=false;windowBar.Controls.Add(windowVersion);

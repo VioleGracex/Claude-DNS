@@ -29,7 +29,7 @@ namespace AntigravityGeminiDns {
    var exit=trayExit=new ToolStripMenuItem(L.T("Выход")){ForeColor=Theme.Text,Padding=new Padding(4,5,4,5)};exit.Click+=(_,__)=>{if(needsRestore)Log(L.T("Выход из программы: активные правила DNS сохраняются в Windows."));exiting=true;Close();};
    menu.Items.AddRange(new ToolStripItem[]{open,trayStatus,new ToolStripSeparator(),trayFix,trayToggle,new ToolStripSeparator(),exit});
    trayOn=new Icon(iconOn,SystemInformation.SmallIconSize);trayOff=new Icon(iconOff,SystemInformation.SmallIconSize);
-   tray=new NotifyIcon{Icon=trayOff,Text="AGDNS",Visible=visible,ContextMenuStrip=menu};
+   tray=new NotifyIcon{Icon=trayOff,Text="AI DNS",Visible=visible,ContextMenuStrip=menu};
    tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)ToggleWindow();};
   }
   void ToggleWindow(){if(Visible&&WindowState!=FormWindowState.Minimized)Hide();else ShowWindow();}
@@ -54,7 +54,7 @@ namespace AntigravityGeminiDns {
     try{BeginInvoke(new Action(ShowWindow));}catch(InvalidOperationException){}
    },null,-1,false);
   }
-  void Notify(string text){if(tray!=null&&settings.Notify&&!Visible)try{tray.ShowBalloonTip(2500,"AGDNS",text,ToolTipIcon.Info);}catch{}}
+  void Notify(string text){if(tray!=null&&settings.Notify&&!Visible)try{tray.ShowBalloonTip(2500,"AI DNS",text,ToolTipIcon.Info);}catch{}}
   protected override void SetVisibleCore(bool value){
    if(value&&hideOnStart){hideOnStart=false;if(!IsHandleCreated)CreateHandle();value=false;}
    base.SetVisibleCore(value);

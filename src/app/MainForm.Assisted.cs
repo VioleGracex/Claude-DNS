@@ -304,6 +304,12 @@ namespace AntigravityGeminiDns {
      using var operation=JsonDocument.Parse(string.IsNullOrWhiteSpace(outcome.Output)?"{}":outcome.Output);
      var status=snapshot.RootElement.GetProperty("Status");checksPassed=outcome.Outcome==AssistedOutcome.NativeVerified;
      Settle(JsonSerializer.Serialize(new{State=status.GetProperty("State").GetString(),Status=status,Operation=operation.RootElement},Program.JsonOptions),evidenceAtStart,networkAtStart);
+     if(outcome.Outcome==AssistedOutcome.NativeVerified&&isActive&&needsRestore){
+      var appliedScope=ReconcileJournalScope(request.Targets,ScopeNow);
+      if(appliedScope!=BridgeScope.None)activeBridgeScope=appliedScope;
+      scopePendingApply=false;
+      UpdateDetailsText();UpdateButtons();
+     }
      if(outcome.Outcome==AssistedOutcome.DisabledVerified||outcome.Outcome==AssistedOutcome.NativeVerified)trustRevokedWhileActive=false;
      if(outcome.Outcome==AssistedOutcome.DisabledVerified){try{await Task.Run(()=>ConflictResolver.RollbackUserBackup(onlyRestoreOnDisconnect:true));}catch{}}
      ConnectionOutcome(()=>ConnectionReplacementNote(outcome,request.Profile,L.En)?.Replace(AppSettings.CustomProfileId,settings.CustomName));

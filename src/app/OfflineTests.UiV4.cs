@@ -357,9 +357,9 @@ namespace AntigravityGeminiDns {
      // the tray
      form.SmokeState("idle");form.InitTrayForTest();var trayRu=form.TrayTexts;
      form.LanguageControl.ClickForTest(1);var trayEn=form.TrayTexts;form.LanguageControl.ClickForTest(0);var trayBack=form.TrayTexts;
-     Check(trayEn.Length==6&&trayEn[0]=="Open window"&&trayEn[2]=="Connect bridge"&&trayEn[4]=="Exit"&&trayEn[5]=="AGDNS — bridge disconnected"&&trayEn.All(t=>!Cyr.IsMatch(t))&&trayRu.SequenceEqual(trayBack)&&trayRu[0]=="Открыть окно","language: the tray menu and its tooltip follow at once and come back exactly");
+     Check(trayEn.Length==6&&trayEn[0]=="Open window"&&trayEn[2]=="Connect bridge"&&trayEn[4]=="Exit"&&trayEn[5]=="AI DNS — bridge disconnected"&&trayEn.All(t=>!Cyr.IsMatch(t))&&trayRu.SequenceEqual(trayBack)&&trayRu[0]=="Открыть окно","language: the tray menu and its tooltip follow at once and come back exactly");
      form.SmokeState("active-checked");var trayOnRu=form.TrayTexts;form.LanguageControl.ClickForTest(1);
-     Check(form.TrayTexts[1]=="Bridge: connected"&&form.TrayTexts[2]=="Disconnect"&&form.TrayTexts[5].StartsWith("AGDNS — bridge connected"),"language: the tray follows the state of the bridge too (connected)");
+     Check(form.TrayTexts[1]=="Bridge: connected"&&form.TrayTexts[2]=="Disconnect"&&form.TrayTexts[5].StartsWith("AI DNS — bridge connected"),"language: the tray follows the state of the bridge too (connected)");
      form.LanguageControl.ClickForTest(0);
      // B1-01: exercise the real projection and both click routes with a backend-free mutation boundary.
      var fields=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;

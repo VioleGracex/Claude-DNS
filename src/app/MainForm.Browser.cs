@@ -166,17 +166,21 @@ namespace AntigravityGeminiDns {
    string[] chosen=settings.GetSelectedBrowsers();var env=browserUi.Environment;
    if(chosen.Length==1&&chosen[0]==BrowserCatalog.OtherId)return true;
    if(chosen.Length>0){
-    bool allFollow=await OffUi(()=>{
+    bool canConnect=await OffUi(()=>{
      var detected=BrowserCatalog.Detect(env);
+     bool anyFollow=false;
      foreach(string id in chosen){
-      if(id==BrowserCatalog.OtherId)continue;
+      if(id==BrowserCatalog.OtherId){anyFollow=true;continue;}
       var saved=detected.FirstOrDefault(b=>b.Id==id);
-      if(saved==null||BrowserCatalog.Evaluate(saved,env).Status!=BypassStatus.Follows)return false;
+      if(saved==null)continue;
+      var verdict=BrowserCatalog.Evaluate(saved,env);
+      if(verdict.Status==BypassStatus.Bypasses)return false;
+      if(verdict.Status==BypassStatus.Follows)anyFollow=true;
      }
-     return true;
+     return anyFollow;
     });
     if(IsDisposed||exiting||nav.Selected!=tabAtStart)return false;
-    if(allFollow&&settings.GetSelectedBrowsers().SequenceEqual(chosen))return true;
+    if(canConnect&&settings.GetSelectedBrowsers().SequenceEqual(chosen))return true;
    }
    // Missing/unconfirmed/bypassing browsers need a useful decision; simply viewing
    // Settings never gets here. An unchanged verified choice does not open a picker.
