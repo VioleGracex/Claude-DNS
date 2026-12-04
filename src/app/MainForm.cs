@@ -127,7 +127,7 @@ namespace AntigravityGeminiDns {
    history=new OperationHistory(windowSession.HistoryPath);
    SuspendLayout();
    AutoScaleDimensions=new SizeF(96f,96f);AutoScaleMode=AutoScaleMode.Dpi;
-   Text="Claude DNS";FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;SizeGripStyle=SizeGripStyle.Hide;ClientSize=new Size(W,H);BackColor=Theme.Bg;ForeColor=Theme.Text;Font=Theme.F(10);StartPosition=FormStartPosition.CenterScreen;DoubleBuffered=true;
+   Text="AI DNS";FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;SizeGripStyle=SizeGripStyle.Hide;ClientSize=new Size(W,H);BackColor=Theme.Bg;ForeColor=Theme.Text;Font=Theme.F(10);StartPosition=FormStartPosition.CenterScreen;DoubleBuffered=true;
    // A render or self-test window opens off the visible desktop and never activates: the cursor, a click or the focus of whoever works at the
    // computer must not hover, scroll or press anything in it (that made UI checks fail at random). Rendering uses DrawToBitmap, not the screen.
    windowSession.ConfigureWindow(this);

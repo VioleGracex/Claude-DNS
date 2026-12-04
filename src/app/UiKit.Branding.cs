@@ -23,38 +23,64 @@ namespace AntigravityGeminiDns {
    var saved=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
    act=Math.Clamp(act,0f,1f);
    var tile=new RectangleF(x+s*.03f,y+s*.03f,s*.94f,s*.94f);
-   if(tileVisible)using(var path=Theme.Round(tile,s*.206f))
-   using(var fill=new LinearGradientBrush(tile,Color.FromArgb(36,41,66),Color.FromArgb(8,9,15),90f)){
-    g.FillPath(fill,path);using(var pen=new Pen(Color.FromArgb(55,68,79),Math.Max(.6f,s/256)))g.DrawPath(pen,path);
+   if(tileVisible)using(var path=Theme.Round(tile,s*.22f))
+   using(var fill=new LinearGradientBrush(tile,Color.FromArgb(24,28,44),Color.FromArgb(10,12,20),90f)){
+    g.FillPath(fill,path);using(var pen=new Pen(Theme.Mix(Color.FromArgb(52,60,82),Color.FromArgb(90,155,245),act*.45f),Math.Max(.8f,s/128)))g.DrawPath(pen,path);
    }
-   // Exact polygon geometry from the visual-brand SVG, in its 224-unit construction space.
-   g.TranslateTransform(x+s/2,y+s/2);g.ScaleTransform(s*.8f/256,s*.8f/256);g.TranslateTransform(-112,-100);
+   // AI DNS unified mark in 224-unit space: protective DNS shield + dual-tone Claude coral & Antigravity cyan AI spark + orbit.
+   g.TranslateTransform(x+s/2,y+s/2);g.ScaleTransform(s*.82f/256,s*.82f/256);g.TranslateTransform(-112,-112);
    bool micro=px<=20;
-   using(var mark=new GraphicsPath()){
-    mark.AddPolygon(micro?new[]{new PointF(92,22),new PointF(116,22),new PointF(56,178),new PointF(34,178)}:new[]{new PointF(96,22),new PointF(108,22),new PointF(52,178),new PointF(38,178)});
-    mark.AddPolygon(micro?new[]{new PointF(104,22),new PointF(132,22),new PointF(194,178),new PointF(150,178)}:new[]{new PointF(102,22),new PointF(122,22),new PointF(184,178),new PointF(158,178)});
-    using(var ring=new GraphicsPath()){
-     ring.AddEllipse(-92,-34,184,68);
-     using(var matrix=new Matrix()){matrix.Rotate(16);matrix.Translate(112,112,MatrixOrder.Append);ring.Transform(matrix);}
-     using(var gradient=new LinearGradientBrush(new PointF(23.56f,86.64f),new PointF(200.44f,137.36f),Theme.Mix(Color.FromArgb(112,120,140),Color.FromArgb(84,152,255),act),Theme.Mix(Color.FromArgb(144,149,160),Theme.Orange,act)))
-     using(var pen=new Pen(gradient,13)){
-      if(!micro){
-       var clip=g.Save();using(var exclusion=(GraphicsPath)mark.Clone())using(var gap=new Pen(Color.Black,8)){exclusion.Widen(gap);g.SetClip(exclusion,CombineMode.Exclude);g.DrawPath(pen,ring);}g.Restore(clip);
-      }
-      using(var ink=new SolidBrush(Theme.Mix(Color.FromArgb(168,174,188),Color.White,act)))g.FillPath(ink,mark);
-      if(micro){using(var ink=new SolidBrush(Theme.Mix(Color.FromArgb(168,174,188),Color.White,act)))g.FillRectangle(ink,66,110,86,13);}
-      else{
-       // Front half, including the dark separation around the interwoven orbit.
-       var front=g.Save();g.TranslateTransform(112,112);g.RotateTransform(16);
-       using(var gap=new Pen(Theme.Bg,21))g.DrawArc(gap,-92,-34,184,68,0,180);
-       g.Restore(front);
-       using(var arc=new GraphicsPath()){
-        arc.AddArc(-92,-34,184,68,0,180);using(var matrix=new Matrix()){matrix.Rotate(16);matrix.Translate(112,112,MatrixOrder.Append);arc.Transform(matrix);}g.DrawPath(pen,arc);
-       }
-       if(orbit>=0){double a=orbit;float ox=(float)(92*Math.Cos(a)),oy=(float)(34*Math.Sin(a));var moving=g.Save();g.TranslateTransform(112,112);g.RotateTransform(16);using(var dot=new SolidBrush(Theme.Orange))g.FillEllipse(dot,ox-7,oy-7,14,14);g.Restore(moving);}
-      }
-     }
+   Color cCoral=Theme.Mix(Color.FromArgb(132,138,152),Color.FromArgb(236,122,86),act);
+   Color cCyan=Theme.Mix(Color.FromArgb(110,118,136),Color.FromArgb(72,172,255),act);
+   Color cCore=Theme.Mix(Color.FromArgb(182,188,200),Color.White,act);
+
+   // Outer DNS shield silhouette
+   using(var shield=new GraphicsPath()){
+    shield.AddBezier(112,24,142,38,172,42,190,44);
+    shield.AddBezier(190,44,190,118,162,166,112,198);
+    shield.AddBezier(112,198,62,166,34,118,34,44);
+    shield.AddBezier(34,44,52,42,82,38,112,24);
+    shield.CloseFigure();
+    using(var sFill=new LinearGradientBrush(new PointF(34,24),new PointF(190,198),Color.FromArgb(micro?42:28,cCyan),Color.FromArgb(micro?42:24,cCoral)))
+    using(var sPen=new Pen(new LinearGradientBrush(new PointF(34,24),new PointF(190,198),cCyan,cCoral),micro?14f:9.5f){LineJoin=LineJoin.Round}){
+     g.FillPath(sFill,shield);
+     g.DrawPath(sPen,shield);
     }
+   }
+
+   // Interwoven AI orbit ring
+   if(!micro){
+    using(var ring=new GraphicsPath()){
+     ring.AddEllipse(-72,-24,144,48);
+     using(var mx=new Matrix()){mx.Rotate(-22);mx.Translate(112,110,MatrixOrder.Append);ring.Transform(mx);}
+     using(var rGrad=new LinearGradientBrush(new PointF(40,86),new PointF(184,134),cCoral,cCyan))
+     using(var rPen=new Pen(rGrad,7.5f))g.DrawPath(rPen,ring);
+    }
+   }
+
+   // Central 4-point AI spark / star
+   float sp=micro?52f:46f,inR=micro?16f:13f;
+   using(var spark=new GraphicsPath()){
+    spark.AddPolygon(new[]{
+     new PointF(112,110-sp),
+     new PointF(112+inR,110-inR),
+     new PointF(112+sp,110),
+     new PointF(112+inR,110+inR),
+     new PointF(112,110+sp),
+     new PointF(112-inR,110+inR),
+     new PointF(112-sp,110),
+     new PointF(112-inR,110-inR)
+    });
+    using(var spBrush=new LinearGradientBrush(new PointF(112-sp,110-sp),new PointF(112+sp,110+sp),cCore,Theme.Mix(cCore,cCoral,act*.35f)))
+     g.FillPath(spBrush,spark);
+   }
+
+   if(!micro&&orbit>=0){
+    double a=orbit;
+    float ox=(float)(72*Math.Cos(a)),oy=(float)(24*Math.Sin(a));
+    var moving=g.Save();g.TranslateTransform(112,110);g.RotateTransform(-22);
+    using(var dot=new SolidBrush(cCoral))g.FillEllipse(dot,ox-7.5f,oy-7.5f,15f,15f);
+    g.Restore(moving);
    }
    g.Restore(saved);
   }

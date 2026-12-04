@@ -33,8 +33,8 @@ namespace AntigravityGeminiDns {
 
   void BuildInfo(Panel pg) {
    infoLogo=new LogoBox{TabStop=false};pg.Controls.Add(infoLogo);
-   infoTitle=MakeLabel("Claude DNS",Theme.Text,Theme.FontProduct(),Rectangle.Empty);infoTitle.UseMnemonic=false;pg.Controls.Add(infoTitle);
-   infoSubtitle=MakeLabel("Claude Desktop & CLI DNS Bridge",Theme.Muted,Theme.FontBody(),Rectangle.Empty);infoSubtitle.UseMnemonic=false;pg.Controls.Add(infoSubtitle);
+   infoTitle=MakeLabel("AI DNS",Theme.Text,Theme.FontProduct(),Rectangle.Empty);infoTitle.UseMnemonic=false;pg.Controls.Add(infoTitle);
+   infoSubtitle=MakeLabel("Claude & Antigravity DNS Bridge",Theme.Muted,Theme.FontBody(),Rectangle.Empty);infoSubtitle.UseMnemonic=false;pg.Controls.Add(infoSubtitle);
    versionLabel=MakeLabel(BuildPlatformLabel(),Theme.Muted,Theme.FontMeta(),Rectangle.Empty);versionLabel.UseMnemonic=false;pg.Controls.Add(versionLabel);
 
    infoText=MakeLabel(InfoTextFor(ScopeNow),Theme.Text,Theme.FontBody(),Rectangle.Empty);infoText.UseMnemonic=false;pg.Controls.Add(infoText);

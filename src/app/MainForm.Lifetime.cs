@@ -101,7 +101,7 @@ namespace AntigravityGeminiDns {
    }
    if(windowSession.Interactive&&!exiting&&e.CloseReason==CloseReason.UserClosing&&settings.CloseToTray&&tray!=null){
     e.Cancel=true;Hide();
-    if(!settings.TrayHintShown){settings.TrayHintShown=true;SaveSettings();try{tray.ShowBalloonTip(3000,"Claude DNS",L.T("Программа осталась в трее. Выход — в меню значка."),ToolTipIcon.Info);}catch{}}
+    if(!settings.TrayHintShown){settings.TrayHintShown=true;SaveSettings();try{tray.ShowBalloonTip(3000,"AI DNS",L.T("Программа осталась в трее. Выход — в меню значка."),ToolTipIcon.Info);}catch{}}
     return;
    }
    // Windows shutdown or log-off is never held by a dialog: the operation is cancelled and its journal is recovered on the next start.

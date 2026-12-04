@@ -13,7 +13,7 @@ namespace AntigravityGeminiDns {
  // ordinary users cannot write to (elevated runs) and its SHA-256 is re-verified immediately before PowerShell starts.
  public static partial class ScriptStore {
   public static readonly string[] ScriptNames={"Engine.ps1","EmergencyRestore.ps1","Integration.ps1","profiles.json"};
-  public const string ExeName="ClaudeDns.exe";
+  public const string ExeName="AiDns.exe";
   const string SystemSid="S-1-5-18",AdminsSid="S-1-5-32-544",UsersSid="S-1-5-32-545";
 
   public sealed class Prepared {

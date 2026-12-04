@@ -29,12 +29,12 @@ namespace AntigravityGeminiDns {
   internal static bool IsClaudeProcess(string processName, string exePath) {
    if (string.IsNullOrWhiteSpace(processName)) return false;
    string name = processName.Trim();
-   if (string.Equals(name, "ClaudeDns", StringComparison.OrdinalIgnoreCase)) return false;
+   if (string.Equals(name, "ClaudeDns", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "AiDns", StringComparison.OrdinalIgnoreCase)) return false;
 
    if (!string.IsNullOrWhiteSpace(exePath)) {
     string full = exePath.Replace('/', '\\');
     string file = Path.GetFileName(full);
-    if (string.Equals(file, "ClaudeDns.exe", StringComparison.OrdinalIgnoreCase)) return false;
+    if (string.Equals(file, "ClaudeDns.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(file, "AiDns.exe", StringComparison.OrdinalIgnoreCase)) return false;
     if (string.Equals(file, "claude.exe", StringComparison.OrdinalIgnoreCase)) return true;
     if (full.IndexOf(@"\AnthropicClaude\", StringComparison.OrdinalIgnoreCase) >= 0) return true;
     if (full.IndexOf(@"\claude-desktop\", StringComparison.OrdinalIgnoreCase) >= 0) return true;

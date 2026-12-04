@@ -24,10 +24,10 @@ namespace AntigravityGeminiDns {
   Task<int> DisableAsync(CancellationToken token);
  }
  public static class ElevatedStartup {
-  public const string TaskName="Claude DNS Elevated Logon";
+  public const string TaskName="AI DNS Elevated Logon";
   public const int Ok=0,Failed=1,NotAdmin=2,AccountMismatch=3,BadSource=4,CopyFailed=5,UnsafeFolder=6,TaskFailed=7,VerifyFailed=8,Cancelled=1223;
-  public static string InstallDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Claude DNS");
-  public static string InstalledExe=>Path.Combine(InstallDir,"ClaudeDns.exe");
+  public static string InstallDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"AI DNS");
+  public static string InstalledExe=>Path.Combine(InstallDir,"AiDns.exe");
   public static string Sha256(string path){using var s=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);return Convert.ToHexString(SHA256.HashData(s));}
   // Accept both local/AD domain SIDs (S-1-5-21-...) and Microsoft Entra ID / Azure AD SIDs (S-1-12-1-...).
   internal static bool ValidSid(string sid){try{var s=new SecurityIdentifier(sid);return s.Value==sid&&(sid.StartsWith("S-1-5-21-",StringComparison.Ordinal)||sid.StartsWith("S-1-12-1-",StringComparison.Ordinal));}catch{return false;}}

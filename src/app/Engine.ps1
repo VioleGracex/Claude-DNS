@@ -87,7 +87,7 @@ function Use-JournalReference {if($script:JournalReferencePath -ne $script:State
 $script:Root=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'ClaudeDnsBridge'   # compatibility name, shared with older builds (docs/COMPATIBILITY-IDENTIFIERS.md); the known folder, as the exe does (an environment variable can be set by the user)
 $script:StatePath=Join-Path $script:Root 'state.json'
 # The exe passes its own (or, when elevated, its hash-verified protected copy's) path; the sibling lookup remains for library/test use.
-$script:Exe=if($PSBoundParameters.ContainsKey('ExePath') -and $ExePath){$ExePath}else{Join-Path $PSScriptRoot 'ClaudeDns.exe'}
+$script:Exe=if($PSBoundParameters.ContainsKey('ExePath') -and $ExePath){$ExePath}else{Join-Path $PSScriptRoot 'AiDns.exe'}
 $script:RunPath='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
 function Test-Admin {

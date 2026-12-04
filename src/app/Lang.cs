@@ -213,7 +213,7 @@ namespace AntigravityGeminiDns {
    {"Браузер / все домены Claude (.anthropic.com, .claude.ai, .claudeusercontent.com)","Browser / all Claude domains (.anthropic.com, .claude.ai, .claudeusercontent.com)"},
    {"Утилита для восстановления стабильного доступа к Claude CLI (Claude Code), Claude Desktop и сервисам Anthropic без перенаправления всего сетевого трафика.","A utility for restoring reliable access to Claude CLI (Claude Code), Claude Desktop, and Anthropic services without routing all system traffic."},
    {"Это не файл настроек Claude DNS.","This is not a Claude DNS settings file."},
-   {"Отчёт для поддержки — Claude DNS","Support report — Claude DNS"},
+   {"Отчёт для поддержки — AI DNS","Support report — AI DNS"},
    {"Браузеры","Browsers"},
    {"Какие браузеры для Claude и Google?","Which browsers for Claude and Google?"},
    {"Выберите один или несколько браузеров — проверю обход моста","Select one or more browsers — I will check bridge bypass"},

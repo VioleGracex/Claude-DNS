@@ -182,7 +182,7 @@ namespace AntigravityGeminiDns {
   // The report text before redaction. Codes and versions only; the diagnosis is summarised, not pasted.
   public static string Build(ReportInput r) {
    var sb=new StringBuilder();
-   sb.AppendLine(L.T("Отчёт для поддержки — Claude DNS"));
+   sb.AppendLine(L.T("Отчёт для поддержки — AI DNS"));
    sb.AppendLine(L.T("Создан локально; никуда не отправляется. Имя пользователя, имя компьютера, личные папки и имена сетей вырезаны."));
    sb.AppendLine(L.T("При поиске адресов bootstrap может запрашивать имя провайдера у системного DNS, Cloudflare, Google, Quad9, AdGuard (default/unfiltered), DNS.SB и резолверов текущего каталога. Эти стороны могут видеть запрос; он не подтверждает оператора, доступ аккаунта или модели."));
    sb.AppendLine();

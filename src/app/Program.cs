@@ -32,9 +32,9 @@ namespace AntigravityGeminiDns {
  // (Antigravity DNS Unlocker): data folders, the restore journal, the Run value, the trust key and the window mutex are shared with copies
  // already installed, so this version reads and cleans up what they wrote. See docs/COMPATIBILITY-IDENTIFIERS.md.
  public static class AppIdentity {
-  public const string Name="Claude DNS";
+  public const string Name="AI DNS";
   public const string StorageName="ClaudeDnsBridge";
-  public static readonly string[] ProductNames={Name,StorageName};
+  public static readonly string[] ProductNames={Name,"Claude DNS",StorageName};
  }
  public static class AppInfo {
   public static string Version{get{
@@ -144,7 +144,7 @@ namespace AntigravityGeminiDns {
    }catch{return CopyRemoval.Failed;}
   }
   public static object GetStatus(string targetPath=null) {
-   string exe=targetPath??Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"ClaudeDns.exe");
+   string exe=targetPath??Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"AiDns.exe");
    bool enabled=IsEnabled(exe);
    string rawVal=null;
    try{using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RegistryKeyName,false);rawVal=key?.GetValue(ValueName) as string;}catch{}
@@ -987,7 +987,7 @@ namespace AntigravityGeminiDns {
    bool openingWindow=false;
    try {
     if(args.Length>0&&(args.Contains("--help")||args.Contains("-h")||args.Contains("/?"))){
-     Console.WriteLine("Claude DNS: командная строка (без аргументов открывается окно)\n\nМост (--enable и --restore просят права администратора):\n  --status | --diagnose | --enable [--repair] | --restore\n      --repair: заново применить мост, который перестал проходить проверку\n  --network [--servers <csv>] [--template <url>] [--profile <имя>] [--plain]   проверка провайдера, только чтение\n\nАвтозапуск:\n  --autostart-status | --autostart-enable | --autostart-disable\n\nПрофили (только чтение):\n  --profiles-list\n  --benchmark [--attempts N] [--budget СЕКУНДЫ] [--only <профили>] [--no-history]   замер каталога\n  --bootstrap <хост|https-ссылка>   найти адреса и проверить: TLS по имени, DoH для всех доменов\n  --bootstrap-resolvers <хост>   какие резолверы и провайдеры опросят для хоста (без сети)\n\nОбласть служб:\n  --cli | --claude-cli          домены Claude CLI (api.anthropic.com, platform.claude.com, console.anthropic.com, claude.ai; включено по умолчанию)\n  --desktop | --claude-desktop  домены Claude Desktop (claude.com, sso.claude.com, downloads.claude.ai, assets-proxy.anthropic.com)\n  --browser                     суффиксы Claude/Anthropic (.anthropic.com, .claude.ai, .claude.com, .claudeusercontent.com)\n  --no-core                     отключить базовые домены Claude CLI\n\nСлужебное:\n  --version | --verify-scripts | --export-scripts <папка> | --codes-list | --port53 | --doctor\n  --preflight   проверка WMI перед запросом UAC; код 1 значит, что WMI не отвечает\n  --recovery-instructions <state.json|->   шаги ручного восстановления по журналу (- = текущий журнал)\n  --config-export <файл> | --config-import <файл>");
+     Console.WriteLine("AI DNS: командная строка (без аргументов открывается окно)\n\nМост (--enable и --restore просят права администратора):\n  --status | --diagnose | --enable [--repair] | --restore\n      --repair: заново применить мост, который перестал проходить проверку\n  --network [--servers <csv>] [--template <url>] [--profile <имя>] [--plain]   проверка провайдера, только чтение\n\nАвтозапуск:\n  --autostart-status | --autostart-enable | --autostart-disable\n\nПрофили (только чтение):\n  --profiles-list\n  --benchmark [--attempts N] [--budget СЕКУНДЫ] [--only <профили>] [--no-history]   замер каталога\n  --bootstrap <хост|https-ссылка>   найти адреса и проверить: TLS по имени, DoH для всех доменов\n  --bootstrap-resolvers <хост>   какие резолверы и провайдеры опросят для хоста (без сети)\n\nОбласть служб:\n  --cli | --claude-cli          домены Claude CLI (api.anthropic.com, platform.claude.com, console.anthropic.com, claude.ai; включено по умолчанию)\n  --desktop | --claude-desktop  домены Claude Desktop (claude.com, sso.claude.com, downloads.claude.ai, assets-proxy.anthropic.com)\n  --browser                     суффиксы Claude/Anthropic (.anthropic.com, .claude.ai, .claude.com, .claudeusercontent.com)\n  --no-core                     отключить базовые домены Claude CLI\n\nСлужебное:\n  --version | --verify-scripts | --export-scripts <папка> | --codes-list | --port53 | --doctor\n  --preflight   проверка WMI перед запросом UAC; код 1 значит, что WMI не отвечает\n  --recovery-instructions <state.json|->   шаги ручного восстановления по журналу (- = текущий журнал)\n  --config-export <файл> | --config-import <файл>");
      Console.WriteLine("\nS02, только предварительный план (без применения и сетевых запросов):\n  --policy-legacy-preview [--gemini | --browser | --google]   совместимость каталога; trust/capabilities пока не подтверждены\n  --policy-direct-preview [--gemini | --browser | --google]   Direct без изменений; готовность сценария не проверяется\n  --policy-dry-run <request.json>   ограниченный контракт JSON, только моделирование");
      Console.WriteLine("\nЛокальный тестовый подписанный каталог (без изменения native policy и TrustGrant):\n  --catalog-local-ui <папка> <roots.json>   окно с локальными проверенными сценариями\n  --catalog-local-status <папка> <roots.json>\n  --catalog-local-import <папка> <roots.json> <signed.json>\n  --catalog-local-rollback <папка> <roots.json>");
 #if TESTS
@@ -1339,7 +1339,7 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
    }catch(Exception e){
     if(openingWindow){
      UiDiag.Enabled=true;UiDiag.Thread(e);
-     MessageBox.Show(L.En?"Claude DNS could not open. See ui-errors.log in the application data folder.":"Не удалось открыть Claude DNS. Подробности записываются в ui-errors.log в папке данных приложения.","Claude DNS",MessageBoxButtons.OK,MessageBoxIcon.Error);
+     MessageBox.Show(L.En?"AI DNS could not open. See ui-errors.log in the application data folder.":"Не удалось открыть AI DNS. Подробности записываются в ui-errors.log в папке данных приложения.","AI DNS",MessageBoxButtons.OK,MessageBoxIcon.Error);
     }else Console.Error.WriteLine(e.GetType().Name+": "+e.Message);
     return 1;
    }
