@@ -15,6 +15,7 @@ namespace AntigravityGeminiDns {
   public bool Ide{get=>ide??Core;set=>ide=value;}
   public bool Cli{get=>cli??Core;set=>cli=value;}
   public bool Google;   // Browser / All Claude: suffix namespaces (.anthropic.com, .claude.ai, .claude.com, .claudeusercontent.com)
+  public bool Discord;   // Discord: suffix namespaces (.discord.com, .discord.gg, .discordapp.com, .discordapp.net, .discord.media)
   [System.Text.Json.Serialization.JsonIgnore]public bool EffectiveCore=>Core||Ide||Cli;
   public string Language="ru";   // "ru" or "en"; switching restarts the program
   [System.Text.Json.Serialization.JsonIgnore]public bool NoSave;   // a render run or the self-test works on defaults and never writes the owner's file

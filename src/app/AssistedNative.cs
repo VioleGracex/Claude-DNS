@@ -68,7 +68,7 @@ namespace AntigravityGeminiDns {
   }
   internal static (LegacyScenarioMigration Migration,ProviderRecord Provider) PrepareProviderIdentity(AssistedRequest request,ImmutableArray<string> pins){
    string builtin=ProfileName(request);
-   var preferences=new AppSettings{NoSave=true,ProfileIdentityVersion=1,Core=request.Core,Gemini=request.Gemini,Google=request.Google,Profile=builtin??AppSettings.CustomProfileId,
+   var preferences=new AppSettings{NoSave=true,ProfileIdentityVersion=1,Core=request.Core,Gemini=request.Gemini,Google=request.Google,Discord=request.Discord,Profile=builtin??AppSettings.CustomProfileId,
     CustomName=builtin==null?(request.Profile==AppSettings.CustomProfileId?"Custom":request.Profile):"",CustomTemplate=builtin==null?request.Template:"",CustomServers=builtin==null?string.Join(",",pins):""};
    var migration=LegacyScenarioAdapter.Migrate(ProfileCatalog.BuiltIn,preferences);
    var provider=migration.Providers.Single(p=>p.Id==migration.SelectedProvider);
@@ -76,7 +76,7 @@ namespace AntigravityGeminiDns {
    return (migration,provider with{Bootstrap=pins});
   }
   internal static void Validate(AssistedRequest r) {
-   if(r.Targets.IsDefault||r.Servers.IsDefault||!Same(r.Targets,Program.Targets)||r.Gemini!=Program.Gemini||r.Google!=Program.Google||r.Core!=Program.EffectiveCore)throw new FormatException("ASSISTED_SCOPE_CHANGED");
+   if(r.Targets.IsDefault||r.Servers.IsDefault||!Same(r.Targets,Program.Targets)||r.Gemini!=Program.Gemini||r.Google!=Program.Google||r.Core!=Program.EffectiveCore||r.Discord!=Program.Discord)throw new FormatException("ASSISTED_SCOPE_CHANGED");
    var scopes=ProfileCatalog.BuiltIn;bool known=Program.IsKnownScope(r.Targets);
    if(!known||r.Targets.Length==0||r.Servers.Length>4)throw new FormatException("ASSISTED_UNSUPPORTED_SCOPE");
    if(r.Mode==AssistedMode.Disable||r.Mode==AssistedMode.Observe||r.Mode==AssistedMode.DoNothing)return;

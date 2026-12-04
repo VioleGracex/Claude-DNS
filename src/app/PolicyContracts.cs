@@ -138,9 +138,22 @@ namespace AntigravityGeminiDns {
   public static LegacyScenarioMigration Migrate(ProfileCatalog catalog,AppSettings settings) {
    catalog.Validate();var dependencies=ImmutableArray.CreateBuilder<DependencyContract>();
    ImmutableArray<string> Nodes(string[] names,string prefix){return names.Select((n,i)=>{string id=prefix+i;dependencies.Add(new DependencyContract(id,n,"dns","Any","embedded-catalog:"+catalog.Version,ImmutableArray<string>.Empty));return id;}).ToImmutableArray();}
-   var core=Nodes(catalog.Targets,"core");var gemini=Nodes(catalog.GeminiTargets??Array.Empty<string>(),"gemini");var google=Nodes(catalog.GoogleTargets??Array.Empty<string>(),"google");
-   var scenarios=new[]{("legacy.core",core),("legacy.gemini",core.AddRange(gemini)),("legacy.google",core.AddRange(gemini).AddRange(google)),
-    ("legacy.core-browser",core.AddRange(google)),("legacy.gemini-only",gemini),("legacy.browser-only",google),("legacy.gemini-browser",gemini.AddRange(google))}.Select(x=>new ScenarioContract(x.Item1,"legacy.scope","legacy.client","Legacy namespace equivalence only; application outcome unverified",x.Item2,ImmutableArray<string>.Empty,ImmutableArray.Create("dns.doh"),ImmutableArray<ProbeContract>.Empty)).ToImmutableArray();
+   var core=Nodes(catalog.Targets,"core");var gemini=Nodes(catalog.GeminiTargets??Array.Empty<string>(),"gemini");var google=Nodes(catalog.GoogleTargets??Array.Empty<string>(),"google");var discord=Nodes(catalog.DiscordTargets??Array.Empty<string>(),"discord");
+   var list=new List<(string,ImmutableArray<string>)>{
+    ("legacy.core",core),("legacy.gemini",core.AddRange(gemini)),("legacy.google",core.AddRange(gemini).AddRange(google)),
+    ("legacy.core-browser",core.AddRange(google)),("legacy.gemini-only",gemini),("legacy.browser-only",google),("legacy.gemini-browser",gemini.AddRange(google))
+   };
+   if(discord.Length>0){
+    for(int m=0;m<8;m++){
+     var deps=ImmutableArray.CreateBuilder<string>();
+     if((m&1)!=0)deps.AddRange(core);
+     if((m&2)!=0)deps.AddRange(gemini);
+     if((m&4)!=0)deps.AddRange(google);
+     deps.AddRange(discord);
+     list.Add(("legacy.discord."+m,deps.ToImmutable()));
+    }
+   }
+   var scenarios=list.Select(x=>new ScenarioContract(x.Item1,"legacy.scope","legacy.client","Legacy namespace equivalence only; application outcome unverified",x.Item2,ImmutableArray<string>.Empty,ImmutableArray.Create("dns.doh"),ImmutableArray<ProbeContract>.Empty)).ToImmutableArray();
    var pack=PackValidator.Validate(new ScenarioPack(1,"legacy.catalog",catalog.Version,1,"Local compatibility adapter; dependencies incomplete for real application scenarios",ImmutableArray.Create(new ServiceContract("legacy.scope",ImmutableArray.Create("legacy.client"),scenarios.Select(x=>x.Id).ToImmutableArray())),scenarios,dependencies.ToImmutable()));
    var providers=catalog.Profiles.Select(p=>new ProviderRecord(p.Id,"unverified:"+p.Id,p.Template,p.Servers.ToImmutableArray(),ImmutableArray.Create("dns.doh"),ImmutableArray<CapabilityObservation>.Empty,false,"embedded-catalog:"+catalog.Version)).ToImmutableArray();
    string selected=catalog.Find(settings.Profile)?.Id??settings.Profile;
@@ -154,7 +167,11 @@ namespace AntigravityGeminiDns {
   }
   // The scenario that names the selection of the three services (a non-empty union; the first three are the older cumulative levels).
   public static string LegacyScenarioId(AppSettings s){
-   bool core=s.EffectiveCore||(!s.Gemini&&!s.Google);
+   bool core=s.EffectiveCore||(!s.Gemini&&!s.Google&&!s.Discord);
+   if(s.Discord){
+    int m=(core?1:0)|(s.Gemini?2:0)|(s.Google?4:0);
+    return "legacy.discord."+m;
+   }
    return core?(s.Google?(s.Gemini?"legacy.google":"legacy.core-browser"):s.Gemini?"legacy.gemini":"legacy.core"):s.Gemini?(s.Google?"legacy.gemini-browser":"legacy.gemini-only"):"legacy.browser-only";
   }
   public static AppSettings RestorePreferences(LegacyScenarioMigration migration,AppSettings current) {

@@ -96,6 +96,47 @@ namespace AntigravityGeminiDns {
   static string AssistedConflictTargets(JsonElement snapshot)=>
    snapshot.ValueKind==JsonValueKind.Object&&snapshot.TryGetProperty("ConflictTargets",out var targets)&&targets.ValueKind==JsonValueKind.Array
     ?string.Join(", ",targets.EnumerateArray().Where(t=>t.ValueKind==JsonValueKind.String).Select(t=>t.GetString())):null;
+  internal static string AssistedConflictServices(string output) {
+   if(string.IsNullOrWhiteSpace(output))return null;
+   try {using var doc=JsonDocument.Parse(output);return AssistedConflictServices(doc.RootElement);}
+   catch(JsonException){return null;}
+  }
+  internal static string AssistedConflictServices(JsonElement root) {
+   if(root.ValueKind!=JsonValueKind.Object)return null;
+   var status=root.TryGetProperty("Status",out var st)&&st.ValueKind==JsonValueKind.Object?st:root;
+   var names=new System.Collections.Generic.List<string>();
+   void AddName(string n){if(!string.IsNullOrWhiteSpace(n)&&!names.Contains(n,StringComparer.OrdinalIgnoreCase))names.Add(n);}
+   if(status.TryGetProperty("Conflicts",out var conflicts)&&conflicts.ValueKind==JsonValueKind.Array) {
+    foreach(var c in conflicts.EnumerateArray()) {
+     if(c.ValueKind!=JsonValueKind.Object)continue;
+     string src=c.TryGetProperty("Source",out var sp)&&sp.ValueKind==JsonValueKind.String?sp.GetString():"";
+     string name=c.TryGetProperty("Name",out var np)&&np.ValueKind==JsonValueKind.String?np.GetString():"";
+     string disp=c.TryGetProperty("DisplayName",out var dp)&&dp.ValueKind==JsonValueKind.String?dp.GetString():"";
+     string comm=c.TryGetProperty("Comment",out var cp)&&cp.ValueKind==JsonValueKind.String?cp.GetString():"";
+     string servers="";
+     if(c.TryGetProperty("NameServers",out var ns)&&ns.ValueKind==JsonValueKind.Array)
+      servers=string.Join(", ",ns.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.String).Select(x=>x.GetString()).Where(x=>!string.IsNullOrWhiteSpace(x)));
+     string label=src=="AgUnlockerMarker"||comm.Contains("AG_UNLOCKER",StringComparison.OrdinalIgnoreCase)?"AG Unlocker"
+      :src=="NovaDnsMarker"||comm.Contains("NOVA_DNS",StringComparison.OrdinalIgnoreCase)?"Nova DNS"
+      :src=="GroupPolicy"?"Windows Group Policy (GPO)"
+      :name.StartsWith("AntigravityDns:",StringComparison.OrdinalIgnoreCase)||name.StartsWith("AGDNS:",StringComparison.OrdinalIgnoreCase)?"Antigravity-Gemini-DNS (AGDNS)"
+      :!string.IsNullOrWhiteSpace(disp)?disp
+      :!string.IsNullOrWhiteSpace(comm)?comm
+      :!string.IsNullOrWhiteSpace(name)?name
+      :"DNS rule";
+     if(!string.IsNullOrWhiteSpace(servers))label+=" ("+servers+")";
+     AddName(label);
+    }
+   }
+   if(status.TryGetProperty("HostsConflicts",out var hosts)&&hosts.ValueKind==JsonValueKind.Array&&hosts.GetArrayLength()>0) {
+    string firstHost="";
+    foreach(var h in hosts.EnumerateArray()) {
+     if(h.ValueKind==JsonValueKind.Object&&h.TryGetProperty("Host",out var hp)&&hp.ValueKind==JsonValueKind.String){firstHost=hp.GetString();break;}
+    }
+    AddName(string.IsNullOrWhiteSpace(firstHost)||firstHost=="hosts"?"Windows hosts file":"Windows hosts file ("+firstHost+")");
+   }
+   return names.Count>0?string.Join(", ",names):null;
+  }
   partial void OverrideConsentForTests(string title,string detail,ref bool? decision);
   bool ConfirmConsent(string title,string detail){bool? decision=null;OverrideConsentForTests(title,detail,ref decision);return decision??ProviderConsentForm.Confirm(this,title,detail);}
   internal bool AssistedTrust(AssistedPrepared prepared,CancellationToken token=default) {
@@ -199,7 +240,7 @@ namespace AntigravityGeminiDns {
    if(!CanRepairWithoutPrompt()||autoRepairs.Count>=3||autoRepairs.Count>0&&now-autoRepairs[^1]<TimeSpan.FromMinutes(5))return false;
    if(windowSession.Interactive){
     var p=Current;
-    var req=new AssistedRequest(AssistedMode.Native,p.SelectionId,p.Template,p.Servers.ToImmutableArray(),Program.Targets.ToImmutableArray(),Program.Gemini,Program.Google,true,Program.EffectiveCore);
+    var req=new AssistedRequest(AssistedMode.Native,p.SelectionId,p.Template,p.Servers.ToImmutableArray(),Program.Targets.ToImmutableArray(),Program.Gemini,Program.Google,true,Program.EffectiveCore,Program.Discord);
     if(!ConnectionTrust.Covers(req))return false; // Never pop a modal consent dialog from background auto-repair.
    }
    autoRepairs.Add(now);Log("Автопочинка моста ("+r.Code+"): без запроса Windows.");
@@ -252,7 +293,7 @@ namespace AntigravityGeminiDns {
    try {
     // The bridge button requests provider policy; a successful direct transport probe cannot satisfy it.
     var mode=BridgeActionMode(action);
-    var request=new AssistedRequest(mode,p.SelectionId,p.Template,p.Servers.ToImmutableArray(),Program.Targets.ToImmutableArray(),Program.Gemini,Program.Google,repair,Program.EffectiveCore);
+    var request=new AssistedRequest(mode,p.SelectionId,p.Template,p.Servers.ToImmutableArray(),Program.Targets.ToImmutableArray(),Program.Gemini,Program.Google,repair,Program.EffectiveCore,Program.Discord);
     AssistedResult outcome;
     if(action=="enable") {
      var requests=allowFallback?ConnectionCandidates(request):new[]{request};
@@ -338,7 +379,7 @@ namespace AntigravityGeminiDns {
       else {
        string failure=AssistedDisplayCode(outcome);
        bool conflict=outcome.Code=="FOREIGN_POLICY_CONFLICT";
-       ShowFailure(failure,null,geminiAtStart,conflict?AssistedConflictTargets(outcome.Output):null,conflict?Doctor.HasAgUnlockerMarker(outcome.Output):false);
+       ShowFailure(failure,null,geminiAtStart,conflict?AssistedConflictTargets(outcome.Output):null,conflict?Doctor.HasAgUnlockerMarker(outcome.Output):false,conflict?AssistedConflictServices(outcome.Output):null);
       }
      }
     }

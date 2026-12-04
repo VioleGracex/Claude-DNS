@@ -278,8 +278,7 @@ namespace AntigravityGeminiDns {
   HeroTone ResolveHeroTone(){
    if(busy||Checking)return HeroTone.Busy;
    if(recoveryNeeded||(!isActive&&!altHostsActive&&statusDetail!=null))return HeroTone.Error;
-   bool checkedReady=isActive&&ServiceReady&&!ServiceHasWarnings&&!partialBridge&&!trustRevokedWhileActive&&!evidenceUncertain;
-   if(checkedReady)return HeroTone.Verified;
+   if(IsBridgeVerified)return HeroTone.Verified;
    if(partialBridge||ServiceHasWarnings||trustRevokedWhileActive||evidenceUncertain||altHostsActive||(needsRestore&&!isActive))return HeroTone.Warning;
    if(isActive)return HeroTone.Applied;
    return HeroTone.Idle;
@@ -295,7 +294,7 @@ namespace AntigravityGeminiDns {
    };
   }
   void UpdateHeroStrip(bool showDetails){
-   bool checkedReady=isActive&&ServiceReady&&!ServiceHasWarnings&&!partialBridge&&!trustRevokedWhileActive&&!evidenceUncertain;
+   bool checkedReady=IsBridgeVerified;
    bool freshConnectCheck=isActive&&checksPassed&&!evidenceUncertain&&networkEvidenceUtc!=default&&DateTime.UtcNow-networkEvidenceUtc<Doctor.Freshness;
    bool netErr=!isActive&&statusDetail!=null&&(lastCode.Contains("TLS")||lastCode.Contains("DNS")||lastCode.Contains("DOH")||lastCode.Contains("BOGUS")||lastCode.Contains("PROVIDER"));
    string connVal;Color connTone;
@@ -313,7 +312,7 @@ namespace AntigravityGeminiDns {
    else if(checkedReady){dnsVal=L.T("Проверено");dnsTone=Theme.Green;}
    else if(isActive&&ServiceHasWarnings){dnsVal=L.T("Замечания");dnsTone=Theme.Amber;}
    else if(isActive&&trustRevokedWhileActive){dnsVal=L.T("Устарело");dnsTone=Theme.Amber;}
-   else if(freshConnectCheck){dnsVal=L.T("При запуске");dnsTone=Theme.StatusInfo;}
+   else if(freshConnectCheck){dnsVal=L.T("Проверено");dnsTone=Theme.Green;}
    else if(isActive){dnsVal=L.T("Без проверки");dnsTone=Theme.Amber;}
    else if(altHostsActive&&!needsRestore){dnsVal=L.T("Без проверки");dnsTone=Theme.Amber;}
    else if(netErr){dnsVal=L.T("Сбой");dnsTone=Theme.Red;}

@@ -165,7 +165,7 @@ namespace AntigravityGeminiDns {
   // Target domains and the default profile come from the embedded profiles.json only.
   // "Также для Gemini": the only way the target set grows. There is no way to name a host on the command line; the extra hosts come from the catalog (geminiTargets).
   static readonly AsyncLocal<int?> operationScope=new();
-  static volatile bool selectedGemini,selectedGoogle,selectedCore=true,selectedIde,selectedCli;
+  static volatile bool selectedGemini,selectedGoogle,selectedCore=true,selectedIde,selectedCli,selectedDiscord;
   public static bool Gemini {get=>operationScope.Value is int mask?(mask&2)!=0:selectedGemini;set{if(operationScope.Value is int mask)operationScope.Value=value?mask|2:mask&~2;else selectedGemini=value;}}
   // "Браузер" (--browser): the catalog's Google suffixes. Suffixes are NRPT namespaces only; every check runs on Hosts. Independent of the other services.
   public static bool Google {get=>operationScope.Value is int mask?(mask&4)!=0:selectedGoogle;set{if(operationScope.Value is int mask)operationScope.Value=value?mask|4:mask&~4;else selectedGoogle=value;}}
@@ -174,17 +174,19 @@ namespace AntigravityGeminiDns {
   // "Antigravity IDE" (--ide) and "CLI (agy)" (--cli): share the catalog's core hosts via EffectiveCore.
   public static bool Ide {get=>operationScope.Value is int mask?(mask&8)!=0:selectedIde;set{if(operationScope.Value is int mask)operationScope.Value=value?mask|8:mask&~8;else selectedIde=value;}}
   public static bool Cli {get=>operationScope.Value is int mask?(mask&16)!=0:selectedCli;set{if(operationScope.Value is int mask)operationScope.Value=value?mask|16:mask&~16;else selectedCli=value;}}
+  public static bool Discord {get=>operationScope.Value is int mask?(mask&32)!=0:selectedDiscord;set{if(operationScope.Value is int mask)operationScope.Value=value?mask|32:mask&~32;else selectedDiscord=value;}}
   public static bool EffectiveCore=>Core||Ide||Cli;
   public static bool KillSwitchEnabled=true;
-  public static string[] TargetsOf(bool core,bool gemini,bool google){
+  public static string[] TargetsOf(bool core,bool gemini,bool google,bool discord=false){
    var catalog=ProfileCatalog.BuiltIn;var list=new List<string>();
    if(core)list.AddRange(catalog.Targets);
    if(gemini)list.AddRange(catalog.GeminiTargets??new string[0]);
    if(google)list.AddRange(catalog.GoogleTargets??new string[0]);
+   if(discord)list.AddRange(catalog.DiscordTargets??new string[0]);
    return list.ToArray();
   }
-  public static string[] TargetsOf(bool core,bool gemini,bool ide,bool cli,bool google)=>TargetsOf(core||ide||cli,gemini,google);
-  public static string[] Targets=>TargetsOf(EffectiveCore,Gemini,Google);
+  public static string[] TargetsOf(bool core,bool gemini,bool ide,bool cli,bool google,bool discord=false)=>TargetsOf(core||ide||cli,gemini,google,discord);
+  public static string[] Targets=>TargetsOf(EffectiveCore,Gemini,Google,Discord);
   // Exact host names of the selection. With only the browser selected there is no exact name, so the provider is checked on the catalog's own hosts (all under the suffixes).
   public static string[] Hosts=>ProbeHostsForTargets(Targets);
   internal static string[] ProbeHostsForTargets(IEnumerable<string> targets){
@@ -198,14 +200,17 @@ namespace AntigravityGeminiDns {
      if(!hosts.Contains(g,StringComparer.OrdinalIgnoreCase))hosts.Add(g);
     }
    }
+   if(HasDiscord(list)){
+    if(!hosts.Contains("discord.com",StringComparer.OrdinalIgnoreCase))hosts.Add("discord.com");
+   }
    return hosts.ToArray();
   }
   public static bool HasCore(IEnumerable<string> targets)=>targets!=null&&ProfileCatalog.BuiltIn.Targets.Length>0&&ProfileCatalog.BuiltIn.Targets.All(g=>targets.Contains(g,StringComparer.OrdinalIgnoreCase));
-  // A scope the engine and the native policy accept: a non-empty union of the three catalog groups.
+  // A scope the engine and the native policy accept: a non-empty union of the catalog groups.
   public static bool IsKnownScope(IEnumerable<string> targets){
    if(targets==null)return false;var list=targets.ToArray();if(list.Length==0||list.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=list.Length)return false;
    var catalog=ProfileCatalog.BuiltIn;var all=new List<string>();
-   foreach(var group in new[]{catalog.Targets,catalog.GeminiTargets??new string[0],catalog.GoogleTargets??new string[0]}){
+   foreach(var group in new[]{catalog.Targets,catalog.GeminiTargets??new string[0],catalog.GoogleTargets??new string[0],catalog.DiscordTargets??new string[0]}){
     if(group.Length==0)continue;int present=group.Count(x=>list.Contains(x,StringComparer.OrdinalIgnoreCase));
     if(present!=0&&present!=group.Length)return false;all.AddRange(group);
    }
@@ -213,6 +218,7 @@ namespace AntigravityGeminiDns {
   }
   public static bool HasGoogle(IEnumerable<string> targets)=>targets!=null&&ProfileCatalog.BuiltIn.GoogleTargets.Length>0&&ProfileCatalog.BuiltIn.GoogleTargets.All(g=>targets.Contains(g,StringComparer.OrdinalIgnoreCase));
   public static bool HasGemini(IEnumerable<string> targets)=>targets!=null&&ProfileCatalog.BuiltIn.GeminiTargets.Length>0&&ProfileCatalog.BuiltIn.GeminiTargets.All(g=>targets.Contains(g,StringComparer.OrdinalIgnoreCase));
+  public static bool HasDiscord(IEnumerable<string> targets)=>targets!=null&&ProfileCatalog.BuiltIn.DiscordTargets.Length>0&&ProfileCatalog.BuiltIn.DiscordTargets.All(g=>targets.Contains(g,StringComparer.OrdinalIgnoreCase));
   public static string Target=>Hosts[0];
   public static string[] Servers=>ProfileCatalog.BuiltIn.DefaultProfile.Servers;
   public static string DefaultTemplate=>ProfileCatalog.BuiltIn.DefaultProfile.Template;

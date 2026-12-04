@@ -117,7 +117,7 @@ namespace AntigravityGeminiDns {
 
   MainForm(IUiSession session,bool startHidden) {
    PerfLog.Mark("form ctor begin");windowSession=session??throw new ArgumentNullException(nameof(session));settings=windowSession.LoadSettings()??throw new InvalidOperationException("UI_SESSION_SETTINGS_REQUIRED");string loadedProfile=settings.Profile;settings.NormalizeProfileIdentity();UiDiag.Enabled=windowSession.Interactive;hideOnStart=startHidden&&windowSession.Interactive&&settings.StartHidden;
-   if(windowSession.Interactive){Program.Core=settings.Core||!(settings.EffectiveCore||settings.Gemini||settings.Google);Program.Gemini=settings.Gemini;Program.Ide=settings.Ide;Program.Cli=settings.Cli;Program.Google=settings.Google;Program.KillSwitchEnabled=settings.GuardClaude;L.En=settings.Language=="en";}
+   if(windowSession.Interactive){Program.Core=settings.Core||!(settings.EffectiveCore||settings.Gemini||settings.Google||settings.Discord);Program.Gemini=settings.Gemini;Program.Ide=settings.Ide;Program.Cli=settings.Cli;Program.Google=settings.Google;Program.Discord=settings.Discord;Program.KillSwitchEnabled=settings.GuardClaude;L.En=settings.Language=="en";}
    browserUi=windowSession.CreateBrowserServices()??throw new InvalidOperationException("UI_SESSION_BROWSER_REQUIRED");
    readUi=windowSession.CreateReadOnlyServices()??throw new InvalidOperationException("UI_SESSION_READ_REQUIRED");
    diagnosticUi=windowSession.CreateDiagnosticServices(ShowReportPreview)??throw new InvalidOperationException("UI_SESSION_DIAGNOSTIC_REQUIRED");
@@ -225,7 +225,7 @@ namespace AntigravityGeminiDns {
   // The Telegram app when it is installed (tg://), the browser otherwise.
 
   // What goes through the bridge: any of Antigravity, Gemini and the browser (Google suffixes), in any combination; the hosts and suffixes themselves come from the catalog
-  [Flags]internal enum BridgeScope{None=0,Core=1,Gemini=2,Google=4,Ide=8,Cli=16,CoreGemini=Core|Gemini,CoreGoogle=Core|Google,GeminiGoogle=Gemini|Google,All=Core|Gemini|Google|Ide|Cli}
+  [Flags]internal enum BridgeScope{None=0,Core=1,Gemini=2,Google=4,Ide=8,Cli=16,Discord=32,CoreGemini=Core|Gemini,CoreGoogle=Core|Google,GeminiGoogle=Gemini|Google,All=Core|Gemini|Google|Ide|Cli|Discord}
 
   // The names on the picker: the browser carries its own short name once the user has told which one it is.
 

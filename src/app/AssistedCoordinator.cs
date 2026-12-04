@@ -9,7 +9,7 @@ namespace AntigravityGeminiDns {
  public enum AssistedMode { Auto, Native, Direct, DoNothing, Disable, Observe }
  public enum AssistedOutcome { DirectVerified, NativeVerified, DisabledVerified, NoChange, CancelledNoChange, Refused, StalePreview, Suspended, RecoveredVerified, RecoveryRequired }
  public sealed record AssistedRequest(AssistedMode Mode,string Profile,string Template,ImmutableArray<string> Servers,
-  ImmutableArray<string> Targets,bool Gemini=false,bool Google=false,bool Repair=false,bool Core=true);
+  ImmutableArray<string> Targets,bool Gemini=false,bool Google=false,bool Repair=false,bool Core=true,bool Discord=false);
  public sealed record AssistedSnapshot(string Network,string Revision,string Baseline,string Phase,bool Active,bool ForeignConflict,string Output);
  public sealed record AssistedProof(bool Passed,string Level,string Path,string Network,string Revision,DateTimeOffset ObservedUtc,DateTimeOffset ExpiresUtc,string Reason);
  // RouteContext binds provider pins and observed target destinations; the engine derives the same set from its fresh preflight before writes.
@@ -79,7 +79,7 @@ namespace AntigravityGeminiDns {
    var r=p.Request;var provider=p.Compile.Providers.Single();
    var identity=new{
     Before=new{p.Before.Network,p.Before.Revision,p.Before.Baseline},
-    Request=new{Mode=r.Mode.ToString(),r.Profile,r.Template,Servers=Sorted(r.Servers),Targets=Sorted(r.Targets),r.Gemini,r.Google,r.Repair,r.Core},
+    Request=new{Mode=r.Mode.ToString(),r.Profile,r.Template,Servers=Sorted(r.Servers),Targets=Sorted(r.Targets),r.Gemini,r.Google,r.Repair,r.Core,r.Discord},
     Provider=new{provider.Id,provider.EndpointIdentity,Bootstrap=Sorted(provider.Bootstrap)},
     Pack=PolicyJson.Write(p.Compile.Pack),
     Bindings=p.Compile.Bindings.Select(b=>new{b.ScenarioId,Route=b.Route.ToString(),b.ProviderId,Scopes=Sorted(b.AuthorizedScopes)}).ToArray(),

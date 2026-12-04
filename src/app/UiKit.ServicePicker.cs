@@ -81,8 +81,8 @@ namespace AntigravityGeminiDns {
  internal enum ServiceTileState { Off, SelectedIdle, Pending, Configured, Verified, Unavailable }
 
  internal sealed partial class ServicePicker:Surface{
-  public const int Count=3;
-  static readonly float[] Row0Splits={0f,0.333f,0.686f,1f};
+  public const int Count=4;
+  static readonly float[] Row0Splits={0f,0.28f,0.55f,0.785f,1f};
   string[] items=new string[Count],tips=new string[Count];readonly bool[] on=new bool[Count];readonly Anim[] fill=new Anim[Count];readonly Anim hoverAll;int hot=-1,focus;
   readonly ServiceTileState[] states=new ServiceTileState[Count];
   readonly bool?[] installed=new bool?[Count];
@@ -131,8 +131,8 @@ namespace AntigravityGeminiDns {
    if(changed){AccessibilityNotifyClients(AccessibleEvents.NameChange,-1);Invalidate();}
   }
   // The state the program decided on (not a click): no event, the highlight settles at once.
-  public void SetOn(bool core,bool gemini,bool cli,bool ide,bool google){on[0]=core;on[1]=gemini;on[2]=google;for(int i=0;i<Count;i++)fill[i].To(on[i]?1f:0f,true);AccessibilityNotifyClients(AccessibleEvents.Selection,-1);AccessibilityNotifyClients(AccessibleEvents.ValueChange,-1);Invalidate();}
-  public void SetOn(bool core,bool gemini,bool google)=>SetOn(core,gemini,core,core,google);
+  public void SetOn(bool core,bool gemini,bool cli,bool ide,bool google,bool discord=false){on[0]=core;on[1]=gemini;on[2]=google;on[3]=discord;for(int i=0;i<Count;i++)fill[i].To(on[i]?1f:0f,true);AccessibilityNotifyClients(AccessibleEvents.Selection,-1);AccessibilityNotifyClients(AccessibleEvents.ValueChange,-1);Invalidate();}
+  public void SetOn(bool core,bool gemini,bool google,bool discord=false)=>SetOn(core,gemini,core,core,google,discord);
   int At(int x)=>At(x,(int)(Height*0.5f));
   int At(int x,int y){
    for(int i=0;i<Count-1;i++){
@@ -144,7 +144,7 @@ namespace AntigravityGeminiDns {
   internal RectangleF CellRect(int i){
    float k=K,x0=3*k,y0=3*k,w=Math.Max(1f,Width-6*k),colGap=4*k,rowH=Math.Max(1f,Height-6*k-1);
    if(i<0)i=0;if(i>=Count)i=Count-1;
-   float row0W=Math.Max(1f,w-2*colGap);
+   float row0W=Math.Max(1f,w-(Count-1)*colGap);
    return new RectangleF(x0+Row0Splits[i]*row0W+i*colGap,y0,(Row0Splits[i+1]-Row0Splits[i])*row0W,rowH);
   }
   // A toggle from the user. The last service that is on cannot be switched off.
@@ -282,8 +282,8 @@ namespace AntigravityGeminiDns {
     float strength=Enabled?.58f+.42f*Math.Max(a,i==hot?.35f:0f):.42f;
     if(i==0)Icons.Draw(g,IconKind.Cli,iconBox,c);
     else if(i==1)Icons.Draw(g,IconKind.Globe,iconBox,c);
-    else if(BrowserIcon!=null)DrawArtwork(g,BrowserIcon,iconBox,strength);
-    else Icons.Draw(g,IconKind.Compass,iconBox,c);
+    else if(i==2){if(BrowserIcon!=null)DrawArtwork(g,BrowserIcon,iconBox,strength);else Icons.Draw(g,IconKind.Compass,iconBox,c);}
+    else Icons.Draw(g,IconKind.Globe,iconBox,c);
     TextRenderer.DrawText(g,label,labelFont,new Rectangle((int)Math.Round(x+iconSz+gap),(int)Math.Round(cell.Top),textWidth,(int)Math.Round(cell.Height)),c,TextFormatFlags.VerticalCenter|textFlags|TextFormatFlags.EndEllipsis|TextFormatFlags.Left);
     var st=states[i];if(st==ServiceTileState.Off&&on[i])st=ServiceTileState.SelectedIdle;
     PaintStatusBadge(g,new RectangleF(bx,cy-badgeH/2f,badgeW,badgeH),st,on[i],installed[i],Enabled,k);

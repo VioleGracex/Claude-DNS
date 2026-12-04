@@ -116,6 +116,7 @@ namespace AntigravityGeminiDns {
   // "+ Браузер": suffix namespaces (".google.com" = every name under google.com) on top of the core and Gemini hosts. They become NRPT rules only;
   // the provider is still checked (DoH + TLS) on the exact hosts, so the safety rule is the same as for the narrower scopes.
   public string[] GoogleTargets{get;set;}=new string[0];
+  public string[] DiscordTargets{get;set;}=new string[0];
   public string[] TargetsForGoogle()=>TargetsFor(true).Concat(GoogleTargets??new string[0]).ToArray();
   public static bool IsSuffix(string t)=>t!=null&&t.StartsWith(".");
   public ProfileSpec DefaultProfile=>Find(Default);
@@ -138,6 +139,8 @@ namespace AntigravityGeminiDns {
    if(Targets==null||Targets.Length<1||every.Length>8||every.Any(t=>string.IsNullOrWhiteSpace(t)||Uri.CheckHostName(t)!=UriHostNameType.Dns||t.Contains("*")||every.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog targets (with the Gemini set) must list 1..8 distinct DNS host names");
    var g=GoogleTargets??new string[0];
    if(g.Length>8||g.Any(t=>!IsSuffix(t)||t.Length<3||t.Contains("*")||Uri.CheckHostName(t.Substring(1))!=UriHostNameType.Dns||g.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog googleTargets must be 0..8 distinct suffixes like .google.com");
+   var d=DiscordTargets??new string[0];
+   if(d.Length>8||d.Any(t=>!IsSuffix(t)||t.Length<3||t.Contains("*")||Uri.CheckHostName(t.Substring(1))!=UriHostNameType.Dns||d.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog discordTargets must be 0..8 distinct suffixes like .discord.com");
    var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    foreach(var p in Profiles) {
     if(string.IsNullOrWhiteSpace(p.Id)||p.Id.Length>40)throw new FormatException("Profile id invalid");

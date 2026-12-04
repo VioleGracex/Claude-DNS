@@ -17,6 +17,7 @@ namespace AntigravityGeminiDns {
 
   RoundPanel patchStatusCard,patchActionCard,patchOutputCard;
   readonly Panel patchStatusDot=new Panel();
+  readonly Dictionary<PatchTargetId,bool> patchInUse=new Dictionary<PatchTargetId,bool>();
   readonly Segmented patchTargetSel=new Segmented();
   readonly Label patchBadge=new Label(),patchPath=new Label(),patchVer=new Label(),patchCompat=new Label(),patchRuleCap=new Label(),patchOutputCap=new Label(),patchNote=new Label();
   readonly LinkLabel patchPathToggle=new LinkLabel();
@@ -475,7 +476,9 @@ namespace AntigravityGeminiDns {
      :L.T("Нажмите «Анализ» для предпросмотра смещений и SHA-256 без записи на диск.");
    }else{
     if(patchBusyKind==PatchBusyKind.None){
-     SetPatchStatusBadge(PatcherMessages.StateLabel(st.State),PatchBadgeColor(st.State));
+     bool locked=st.State==PatchState.Unpatched&&patchInUse.TryGetValue(st.TargetId,out bool iu)&&iu;
+     if(locked)SetPatchStatusBadge(L.En?"Close app to patch":"Закройте программу",Theme.Amber);
+     else SetPatchStatusBadge(PatcherMessages.StateLabel(st.State),PatchBadgeColor(st.State));
     }
     bool hasPath=!string.IsNullOrWhiteSpace(st.TargetPath);
     patchFullPath=hasPath?st.TargetPath:L.T("Путь не найден")+" ("+PatchTargetCatalog.Get(patchTarget).RelativeBinaryHint+")";
@@ -488,7 +491,7 @@ namespace AntigravityGeminiDns {
      patchVer.Text=st.DisplayName+" · "+ver;
     }
 
-    patchCompat.Text=BuildLevel1Explanation(st);
+    patchCompat.Text=BuildLevel1Explanation(st,patchInUse.TryGetValue(st.TargetId,out bool isLocked)&&isLocked);
 
     // Multi-instance selector when 2+ copies exist on disk.
     if(!st.AdditionalPaths.IsDefaultOrEmpty&&st.AdditionalPaths.Length>0){
@@ -529,18 +532,21 @@ namespace AntigravityGeminiDns {
    if(IsHandleCreated)FitServiceViewport();
   }
 
-  static string BuildLevel1Explanation(PatchTargetStatus st) {
+  static string BuildLevel1Explanation(PatchTargetStatus st,bool inUse=false) {
    if(st==null)return "";
+   if(st.State==PatchState.Unpatched&&inUse){
+    return L.En
+     ?st.DisplayName+" is running right now (file is locked). Close it completely, then click Apply patch."
+     :st.DisplayName+" сейчас запущен (файл занят). Закройте программу полностью и нажмите «Применить патч».";
+   }
    return st.State switch{
     PatchState.Unpatched=>st.UpdatedSinceLastPatch
      ?L.T("Приложение обновилось с момента прошлого патча; новая сборка готова к применению.")
      :L.T("Оригинальный файл готов к патчу. Перед изменением создаётся резервная копия."),
-    PatchState.Patched=>L.T("Обход региональных ограничений активен."),
+    PatchState.Patched=>L.En?"Patched · Safe to open "+st.DisplayName+".":"Патч применён · Можно открывать "+st.DisplayName+".",
     PatchState.ExternalPatch=>st.ExternalBackupState==PatchExternalBackupState.VerifiedOriginal
-     ?L.T("Байты обхода региона уже применены вне AGDNS. Найдена проверенная внешняя копия — доступен откат.")
-     :st.ExternalBackupState==PatchExternalBackupState.StaleOrMismatched
-      ?L.T("Байты обхода региона уже применены вне AGDNS. Внешняя копия устарела или не совпадает — откат недоступен.")
-      :L.T("Байты обхода региона уже применены вне AGDNS. Оригинальная копия не найдена — остальной файл не проверялся."),
+     ?(L.En?"Already patched externally · Safe to open "+st.DisplayName+" (verified backup available).":"Патч применён вне AI DNS · Можно открывать "+st.DisplayName+" (есть проверенная копия).")
+     :(L.En?"Already patched externally · Safe to open "+st.DisplayName+".":"Патч применён вне AI DNS · Можно открывать "+st.DisplayName+"."),
     PatchState.NotInstalled=>st.IsCustomPath
      ?L.T("Выбранный вручную файл не найден. Укажите другой путь или верните автопоиск.")
      :L.T("Приложение не найдено в стандартных папках. Выберите файл вручную кнопкой «Обзор»."),
@@ -555,11 +561,11 @@ namespace AntigravityGeminiDns {
    if(st==null)return PatcherMessages.ServerLimitationNote;
    string line=st.State switch{
     PatchState.Unpatched=>st.CanApply
-     ?(st.RequiresElevation?L.T("Изменения обратимы; для записи потребуется запрос прав администратора (UAC)."):L.T("Изменения обратимы; исходный файл сохранится в хранилище AGDNS."))
+     ?(st.RequiresElevation?L.T("Изменения обратимы; для записи потребуется запрос прав администратора (UAC)."):L.T("Изменения обратимы; исходный файл сохранится в хранилище AI DNS."))
      :L.T("Применение заблокировано: проверьте технические подробности."),
     PatchState.Patched=>st.CanRestore
      ?""
-     :L.T("Откат недоступен: резервная копия в хранилище AGDNS отсутствует."),
+     :L.T("Откат недоступен: резервная копия в хранилище AI DNS отсутствует."),
     PatchState.ExternalPatch=>st.CanRestore
      ?L.T("Откат восстановит оригинал из проверенной внешней резервной копии.")
      :L.T("Применение и откат недоступны: нет проверенной оригинальной резервной копии."),
@@ -604,7 +610,7 @@ namespace AntigravityGeminiDns {
     if(!string.IsNullOrWhiteSpace(st.Architecture))lines.Add(L.T("Архитектура: ")+st.Architecture);
     lines.Add(L.T("Подпись: ")+SignatureLabel(st.SignatureState));
     if(!string.IsNullOrWhiteSpace(st.CurrentSha256))lines.Add("SHA-256: "+ShortSha(st.CurrentSha256)+" · "+st.FileSize+" B");
-    lines.Add(L.T("Хранилище AGDNS: ")+(st.HasVaultBackup?L.T("есть (")+ShortSha(st.VaultBackupSha256)+")":L.T("нет")));
+    lines.Add(L.T("Хранилище AI DNS: ")+(st.HasVaultBackup?L.T("есть (")+ShortSha(st.VaultBackupSha256)+")":L.T("нет")));
     lines.Add(L.T("Внешняя копия: ")+ExternalBackupDescription(st));
     if(!st.AvailableRules.IsDefaultOrEmpty){
      foreach(var r in st.AvailableRules){
@@ -732,20 +738,22 @@ namespace AntigravityGeminiDns {
     if(IsDisposed)return;
     var lines=new List<string>{
      L.T("Анализ (без записи на диск): ")+(plan.Success?(plan.IsAlreadyPatched?L.T("уже пропатчено"):L.T("готов к применению")):plan.ReasonCode),
+     plan.TargetInUse?(L.En?"Status: File is locked by a running process — close the app before clicking Apply patch.":"Статус: Файл занят запущенной программой — закройте её перед нажатием «Применить патч»."):null,
      L.T("Путь: ")+(plan.TargetPath??"—")+(st.IsCustomPath?L.T(" (выбран вручную)"):L.T(" (автопоиск)")),
      L.T("Архитектура: ")+(plan.Architecture??"—")+" · "+L.T("Подпись: ")+SignatureLabel(plan.SignatureState),
      L.T("Правило: ")+(plan.RuleId??rule?.RuleId??"—")+(plan.SignatureMatched?L.T(" (сигнатура найдена)"):L.T(" (сигнатура не найдена)")),
-     "SHA-256 до: "+(plan.OriginalSha256??"—"),
-     string.IsNullOrWhiteSpace(plan.PredictedSha256)||plan.PredictedSha256==plan.OriginalSha256?null:"SHA-256 после: "+plan.PredictedSha256,
+     (L.En?"SHA-256 before: ":"SHA-256 до: ")+(plan.OriginalSha256??"—"),
+     string.IsNullOrWhiteSpace(plan.PredictedSha256)||plan.PredictedSha256==plan.OriginalSha256?null:(L.En?"SHA-256 after: ":"SHA-256 после: ")+plan.PredictedSha256,
      L.T("Размер: ")+plan.OriginalSize+" -> "+plan.PredictedSize+" B",
      L.T("Участков замены: ")+(plan.Hunks.IsDefault?0:plan.Hunks.Length)+(plan.RequiresElevation?L.T(" · потребуется UAC"):"")+(plan.TargetInUse?L.T(" · файл занят процессом!"):"")
     };
+    patchInUse[st.TargetId]=plan.TargetInUse;
     if(!plan.Hunks.IsDefaultOrEmpty){
      foreach(var h in plan.Hunks.Take(4)){
       lines.Add("  @0x"+h.Offset.ToString("X")+": "+h.OriginalPreview+" -> "+h.PatchedPreview);
      }
     }
-    lines.Add(L.T("Хранилище AGDNS: ")+(plan.HasVaultBackup?L.T("есть"):L.T("нет"))+" · "+L.T("Внешняя копия: ")+ExternalBackupDescription(st));
+    lines.Add(L.T("Хранилище AI DNS: ")+(plan.HasVaultBackup?L.T("есть"):L.T("нет"))+" · "+L.T("Внешняя копия: ")+ExternalBackupDescription(st));
     if(!plan.CacheDirectoriesToClear.IsDefaultOrEmpty)lines.Add(L.T("Очистка кэша Electron: ")+plan.CacheDirectoriesToClear.Length);
     if(st.SignatureState==PatchSignatureState.Valid&&!plan.IsAlreadyPatched)lines.Add(L.T("Внимание: изменение файла нарушит цифровую подпись Authenticode."));
     if(!plan.Success&&!string.IsNullOrWhiteSpace(plan.Message))lines.Add(L.T("Причина: ")+L.Swap(plan.Message,L.En));
@@ -802,10 +810,15 @@ namespace AntigravityGeminiDns {
   }
 
   void FormatPatchResult(PatchOperationResult res) {
+   patchInUse[res.TargetId]=!res.Success&&res.ReasonCode==PatcherCodes.TargetInUse;
    var lines=new List<string>{
     (res.Success?L.T("Операция выполнена: "):L.T("Операция не выполнена: "))+PatcherMessages.StateLabel(res.ResultingState)+" ["+res.ReasonCode+"]",
     L.Swap(res.Message??"",L.En)
    };
+   if(!res.Success&&res.ReasonCode==PatcherCodes.TargetInUse){
+    string appName=PatchTargetCatalog.Get(res.TargetId).DisplayName;
+    lines.Add(L.En?"How to fix: Close "+appName+" completely (including tray/background processes), then try again.":"Как исправить: полностью закройте "+appName+" (включая фон/трей) и повторите.");
+   }
    if(!string.IsNullOrWhiteSpace(res.BeforeSha256)||!string.IsNullOrWhiteSpace(res.AfterSha256))
     lines.Add("SHA-256: "+ShortSha(res.BeforeSha256)+" -> "+ShortSha(res.AfterSha256));
    if(res.CacheCleared)lines.Add(L.T("Кэш кода Electron очищен."));

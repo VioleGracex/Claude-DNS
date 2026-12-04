@@ -4,6 +4,7 @@
   "targets": ["api.anthropic.com", "platform.claude.com", "claude.ai", "daily-cloudcode-pa.googleapis.com", "generativelanguage.googleapis.com"],
   "geminiTargets": ["claude.com", "sso.claude.com", "assets-proxy.anthropic.com"],
   "googleTargets": [".anthropic.com", ".claude.ai", ".claude.com", ".claudeusercontent.com", ".google.com", ".googleapis.com", ".gstatic.com", ".googleusercontent.com"],
+  "discordTargets": [".discord.com", ".discord.gg", ".discordapp.com", ".discordapp.net", ".discord.media"],
   "version": "2026.12.04.2-unified",
   "updated": "2026-12-04",
   "policy": "A server IP is pinned only after: (1) the host name resolved identically by the system resolver and public DoH cross-checks, (2) TLS on the provider NAME validated with the default certificate chain, (3) an RFC 8484 DoH query was answered. Enabling the bridge still runs the full preflight (DoH + TLS to the answer IP for all active Claude/Anthropic and Antigravity domains) and refuses on failure.",

@@ -38,20 +38,30 @@ namespace AntigravityGeminiDns {
     Title=title;Subtitle=subtitle;TitleInk=titleInk;Tray=tray;TrayTooltip=trayTooltip;TrayStatus=trayStatus;LogoActive=logoActive;
    }
   }
+  bool IsBridgeVerified=>isActive&&(ServiceReady||(checksPassed&&!evidenceUncertain))&&!ServiceHasWarnings&&!partialBridge&&!trustRevokedWhileActive;
+  string SafeToOpenSummary(){
+   var apps=new List<string>();
+   var sc=isActive&&activeBridgeScope!=BridgeScope.None?activeBridgeScope:ScopeNow;
+   if((sc&(BridgeScope.Core|BridgeScope.Ide|BridgeScope.Cli))!=0){apps.Add("Claude CLI");apps.Add("Antigravity");}
+   if(sc.HasFlag(BridgeScope.Gemini))apps.Add("Claude Desktop");
+   if(sc.HasFlag(BridgeScope.Google))apps.Add(BrowserSummaryShort());
+   if(sc.HasFlag(BridgeScope.Discord))apps.Add("Discord");
+   return apps.Count>0?string.Join(", ",apps):"Claude CLI, Antigravity";
+  }
   BridgePresentation ResolveBridgePresentation(bool showFix,bool showAlt){
    string title=BridgeTitle;
-   bool checkedReady=isActive&&ServiceReady&&!ServiceHasWarnings&&!partialBridge&&!trustRevokedWhileActive&&!evidenceUncertain;
+   bool checkedReady=IsBridgeVerified;
    string subtitle;
    if(busy)subtitle="";
    else if(Checking)subtitle=L.T("Читаем системные правила и журнал…");
-   else if(trustRevokedWhileActive)subtitle=L.T("Проверки после UAC отозваны; проверьте снова");
-   else if(partialBridge)subtitle=L.T("Часть доменов через мост; часть под чужими правилами или с ограничениями.");
-   else if(ServiceHasWarnings)subtitle=L.T("Часть сервисов работает с ограничениями.");
+   else if(trustRevokedWhileActive)subtitle=L.En?"Checks revoked after UAC · Click Test → Diagnostics to re-verify":"Проверки после UAC отозваны; откройте «Замер → Диагностика»";
+   else if(partialBridge)subtitle=L.En?"Some domains are blocked by another rule · Click 'Check conflict' or Diagnostics":"Часть доменов занята другим правилом · Нажмите «Проверить конфликт» или «Диагностику»";
+   else if(ServiceHasWarnings)subtitle=L.En?"Some checks have warnings · Open Test → Diagnostics to see why":"Есть предупреждения · Откройте «Замер → Диагностика»";
    else{
     string outcome=needsRestore?connectionOutcomeFn?.Invoke():null;
     if(!string.IsNullOrEmpty(outcome))subtitle=outcome;
-    else if(checkedReady)subtitle=L.T("DNS и TLS проверены; приложения не проверены");
-    else if(isActive)subtitle=L.T("Правила применены; DNS и TLS не проверены");
+    else if(checkedReady)subtitle=(L.En?"Working (":"Работает (")+Current.Name+") · "+(L.En?"Safe to open: ":"Можно открывать: ")+SafeToOpenSummary();
+    else if(isActive)subtitle=L.En?"Rules applied, not verified yet · Open Test → Diagnostics to check":"Правила применены, проверка не запускалась · Откройте «Замер → Диагностика»";
     else if(altHostsActive)subtitle=L.T("Выбранные домены в hosts (без NRPT). Нажмите «Отключить запасной режим» для отката.");
     else subtitle=L.T("Мост DNS не используется.");
    }
@@ -98,8 +108,11 @@ namespace AntigravityGeminiDns {
     return "\n"+(L.En?"Another DNS tool already manages Claude domains.":"Другая DNS-программа уже управляет доменами Claude.");
    return "";
   }
-  static string ConflictSourceDetail(bool agUnlocker)=>agUnlocker?"\n"+Doctor.AgUnlockerMarkerText:"";
-  CodeInfo StatusInfo(string code,string conflictTargets=null,bool agUnlocker=false){lastCode=CodeTable.TokenOf(code);Title(()=>BridgeTitle);Detail(()=>{var i=CodeTable.Lookup(code);return code==HealthMonitor.ProviderDown?(L.En?"Check the selected DNS profile below.":"Проверьте выбранный DNS-профиль ниже."):i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker)+"\n"+i.Action;});return CodeTable.Lookup(code);}
+  static string ConflictSourceDetail(bool agUnlocker,string conflictServices=null){
+   if(!string.IsNullOrWhiteSpace(conflictServices))return "\n"+(L.En?"Blocked by: ":"Мешает сервис/правило: ")+conflictServices;
+   return agUnlocker?"\n"+Doctor.AgUnlockerMarkerText:"";
+  }
+  CodeInfo StatusInfo(string code,string conflictTargets=null,bool agUnlocker=false,string conflictServices=null){lastCode=CodeTable.TokenOf(code);Title(()=>BridgeTitle);Detail(()=>{var i=CodeTable.Lookup(code);return code==HealthMonitor.ProviderDown?(L.En?"Check the selected DNS profile below.":"Проверьте выбранный DNS-профиль ниже."):i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker,conflictServices)+"\n"+i.Action;});return CodeTable.Lookup(code);}
   void Settle(string engineOutput,long? evidenceRevision=null,string networkRevision=null){
    evidenceUncertain=false;networkEvidenceUtc=DateTime.UtcNow;offer=null;health=null;lastNotifiedCode=null;lastCheck=null;Present(engineOutput);
    if(evidenceRevision.HasValue&&(evidenceRevision.Value!=Volatile.Read(ref evidenceSerial)||networkRevision==null||networkRevision!=NetworkRevisionForEvidence()))InvalidateNetworkEvidence();
@@ -343,8 +356,8 @@ namespace AntigravityGeminiDns {
    "Pending"=>L.T("ожидает проверки (Pending)"),
    "Relinquished"=>L.T("сохранён как общий (Relinquished)"),
    _=>string.IsNullOrEmpty(ownership)?L.T("неизвестно"):ownership};
-  internal static BridgeScope ScopeNow=>(Program.Core?BridgeScope.Core:0)|(Program.Gemini?BridgeScope.Gemini:0)|(Program.Google?BridgeScope.Google:0)|(Program.Ide?BridgeScope.Ide:0)|(Program.Cli?BridgeScope.Cli:0);
-  internal static BridgeScope ScopeOf(IEnumerable<string> targets)=>(Program.HasCore(targets)?BridgeScope.Core:0)|(Program.HasGemini(targets)?BridgeScope.Gemini:0)|(Program.HasGoogle(targets)?BridgeScope.Google:0);
+  internal static BridgeScope ScopeNow=>(Program.Core?BridgeScope.Core:0)|(Program.Gemini?BridgeScope.Gemini:0)|(Program.Google?BridgeScope.Google:0)|(Program.Ide?BridgeScope.Ide:0)|(Program.Cli?BridgeScope.Cli:0)|(Program.Discord?BridgeScope.Discord:0);
+  internal static BridgeScope ScopeOf(IEnumerable<string> targets)=>(Program.HasCore(targets)?BridgeScope.Core:0)|(Program.HasGemini(targets)?BridgeScope.Gemini:0)|(Program.HasGoogle(targets)?BridgeScope.Google:0)|(Program.HasDiscord(targets)?BridgeScope.Discord:0);
   static BridgeScope ReconcileJournalScope(IEnumerable<string> targets,BridgeScope current){
    const BridgeScope coreMask=BridgeScope.Core|BridgeScope.Ide|BridgeScope.Cli;
    BridgeScope j=ScopeOf(targets);
@@ -354,24 +367,25 @@ namespace AntigravityGeminiDns {
   static bool SameEffectiveTargets(BridgeScope a,BridgeScope b){
    bool aCore=(a&(BridgeScope.Core|BridgeScope.Ide|BridgeScope.Cli))!=0;
    bool bCore=(b&(BridgeScope.Core|BridgeScope.Ide|BridgeScope.Cli))!=0;
-   return aCore==bCore&&a.HasFlag(BridgeScope.Gemini)==b.HasFlag(BridgeScope.Gemini)&&a.HasFlag(BridgeScope.Google)==b.HasFlag(BridgeScope.Google);
+   return aCore==bCore&&a.HasFlag(BridgeScope.Gemini)==b.HasFlag(BridgeScope.Gemini)&&a.HasFlag(BridgeScope.Google)==b.HasFlag(BridgeScope.Google)&&a.HasFlag(BridgeScope.Discord)==b.HasFlag(BridgeScope.Discord);
   }
   static string ScopeName(BridgeScope v){
    var parts=new List<string>();
-   if(v.HasFlag(BridgeScope.Core)||v.HasFlag(BridgeScope.Cli)||v.HasFlag(BridgeScope.Ide))parts.Add("Claude CLI + AG");
-   if(v.HasFlag(BridgeScope.Gemini))parts.Add("Claude Desktop");
-   if(v.HasFlag(BridgeScope.Google))parts.Add(L.En?"browsers":"браузеры");
-   return parts.Count==0?"Claude CLI + AG":string.Join("/",parts);
+   if(v.HasFlag(BridgeScope.Core)||v.HasFlag(BridgeScope.Cli)||v.HasFlag(BridgeScope.Ide))parts.Add("CLI + AG");
+   if(v.HasFlag(BridgeScope.Gemini))parts.Add("Claude");
+   if(v.HasFlag(BridgeScope.Google))parts.Add(L.En?"Browser":"Браузер");
+   if(v.HasFlag(BridgeScope.Discord))parts.Add("Discord");
+   return parts.Count==0?"CLI + AG":string.Join("/",parts);
   }
   string BrowserShortName=>BrowserSummaryShort();
-  string[] ScopeItems()=>new[]{"Claude CLI + AG","Claude Desktop",BrowserShortName};
-  readonly bool?[] scopeInstalled=new bool?[]{true,true,true};
+  string[] ScopeItems()=>new[]{"CLI + AG","Claude",BrowserShortName,"Discord"};
+  readonly bool?[] scopeInstalled=new bool?[]{true,true,true,true};
   bool appScanStarted;
   async Task RefreshInstalledAppsAsync(){
    if(appScanStarted||IsDisposed)return;appScanStarted=true;
    try{
     var detected=await OffUi(()=>{
-     var r=new bool?[]{true,true,true};
+     var r=new bool?[]{true,true,true,true};
      try{
       string localApp=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
       string appData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -384,8 +398,11 @@ namespace AntigravityGeminiDns {
       bool desktopFound=File.Exists(Path.Combine(localApp,@"AnthropicClaude\claude.exe"))
        ||File.Exists(Path.Combine(localApp,@"Programs\claude-desktop\Claude.exe"))
        ||File.Exists(Path.Combine(localApp,@"Programs\Claude\Claude.exe"));
+      bool discordFound=File.Exists(Path.Combine(localApp,@"Discord\Update.exe"))
+       ||Directory.Exists(Path.Combine(localApp,@"Discord"));
       r[0]=cliFound;
       r[1]=desktopFound;
+      r[3]=discordFound;
      }catch{}
      try{r[2]=BrowserCatalog.Detect(browserUi.Environment).Count>0||settings.Browser==BrowserCatalog.OtherId;}catch{}
      return r;
@@ -398,13 +415,15 @@ namespace AntigravityGeminiDns {
   static string[] ScopeTips()=>new[]{
    L.T("Домены Claude CLI и Antigravity (api.anthropic.com, platform.claude.com, claude.ai, daily-cloudcode-pa, generativelanguage)."),
    L.T("Домены Claude Desktop (claude.com, sso.claude.com, assets-proxy.anthropic.com)."),
-   L.T("Все домены Claude и Google в выбранных браузерах (.anthropic.com, .claude.ai, .google.com и др.).")
+   L.T("Все домены Claude и Google в выбранных браузерах (.anthropic.com, .claude.ai, .google.com и др.)."),
+   L.En?"Discord domains (.discord.com, .discord.gg, .discordapp.com, .discordapp.net, .discord.media).":"Домены Discord (.discord.com, .discord.gg, .discordapp.com, .discordapp.net, .discord.media)."
   };
   string[] BuildScopeTips(ServiceTileState[] states){
    var bases=new[]{
     L.T("Claude CLI + Antigravity (api.anthropic.com, claude.ai, cloudcode-pa)"),
     L.T("Claude Desktop (claude.com, sso.claude.com, assets-proxy)"),
-    L.T("Мульти-браузер (.anthropic.com, .claude.ai, .google.com)")
+    L.T("Мульти-браузер (.anthropic.com, .claude.ai, .google.com)"),
+    "Discord (.discord.com, .discord.gg, .discordapp.com)"
    };
    var tips=new string[ServicePicker.Count];
    for(int i=0;i<ServicePicker.Count;i++){
@@ -436,6 +455,7 @@ namespace AntigravityGeminiDns {
      0=>on?activeCore:(pendingScope&&activeSc.HasFlag(BridgeScope.Core)),
      1=>activeSc.HasFlag(BridgeScope.Gemini),
      2=>activeSc.HasFlag(BridgeScope.Google),
+     3=>activeSc.HasFlag(BridgeScope.Discord),
      _=>false
     };
     if(ruleActive!=on)states[i]=ServiceTileState.Pending;
@@ -449,10 +469,10 @@ namespace AntigravityGeminiDns {
   void SetScope(BridgeScope v){
    if(v==BridgeScope.None)v=BridgeScope.Core;
    if(v!=ScopeNow)connectionOutcomeFn=null;
-   scopeUpdating=true;try{scopeSel.SetOn(v.HasFlag(BridgeScope.Core),v.HasFlag(BridgeScope.Gemini),v.HasFlag(BridgeScope.Cli),v.HasFlag(BridgeScope.Ide),v.HasFlag(BridgeScope.Google));}finally{scopeUpdating=false;}
-   Program.Core=v.HasFlag(BridgeScope.Core);Program.Gemini=v.HasFlag(BridgeScope.Gemini);Program.Ide=Program.Core;Program.Cli=Program.Core;Program.Google=v.HasFlag(BridgeScope.Google);
-   if(settings.Core!=Program.Core||settings.Gemini!=Program.Gemini||settings.Ide!=Program.Ide||settings.Cli!=Program.Cli||settings.Google!=Program.Google){
-    settings.Core=Program.Core;settings.Gemini=Program.Gemini;settings.Ide=Program.Ide;settings.Cli=Program.Cli;settings.Google=Program.Google;
+   scopeUpdating=true;try{scopeSel.SetOn(v.HasFlag(BridgeScope.Core),v.HasFlag(BridgeScope.Gemini),v.HasFlag(BridgeScope.Cli),v.HasFlag(BridgeScope.Ide),v.HasFlag(BridgeScope.Google),v.HasFlag(BridgeScope.Discord));}finally{scopeUpdating=false;}
+   Program.Core=v.HasFlag(BridgeScope.Core);Program.Gemini=v.HasFlag(BridgeScope.Gemini);Program.Ide=Program.Core;Program.Cli=Program.Core;Program.Google=v.HasFlag(BridgeScope.Google);Program.Discord=v.HasFlag(BridgeScope.Discord);
+   if(settings.Core!=Program.Core||settings.Gemini!=Program.Gemini||settings.Ide!=Program.Ide||settings.Cli!=Program.Cli||settings.Google!=Program.Google||settings.Discord!=Program.Discord){
+    settings.Core=Program.Core;settings.Gemini=Program.Gemini;settings.Ide=Program.Ide;settings.Cli=Program.Cli;settings.Google=Program.Google;settings.Discord=Program.Discord;
     if(windowSession.Interactive)SaveSettings();
    }
    if(healthOptions!=null)healthOptions.Targets=Program.Hosts;
@@ -462,7 +482,7 @@ namespace AntigravityGeminiDns {
   BridgeScope activeBridgeScope;
   bool scopePendingApply;
   bool HasPendingScopeChange=>isActive&&needsRestore&&!recoveryNeeded&&activeBridgeScope!=BridgeScope.None&&!SameEffectiveTargets(ScopeNow,activeBridgeScope);
-  BridgeScope PickerScope=>(scopeSel.IsOn(0)?(BridgeScope.Core|BridgeScope.Cli):0)|(scopeSel.IsOn(1)?BridgeScope.Gemini:0)|(scopeSel.IsOn(2)?BridgeScope.Google:0);
+  BridgeScope PickerScope=>(scopeSel.IsOn(0)?(BridgeScope.Core|BridgeScope.Cli):0)|(scopeSel.IsOn(1)?BridgeScope.Gemini:0)|(scopeSel.IsOn(2)?BridgeScope.Google:0)|(scopeSel.IsOn(3)?BridgeScope.Discord:0);
   async void OnScopeSelected(){
    if(scopeUpdating||scopeApplying)return;
    var want=PickerScope;var prev=ScopeNow;
@@ -578,14 +598,14 @@ namespace AntigravityGeminiDns {
    if(item!=null&&item.Servers.Length>0&&active.All(a=>item.Servers.Contains(a)))return L.T("Адреса: закреплённые");
    return L.T("Адреса: найдены ранее");
   }
-  void ShowFailure(string code,string instruction=null,bool? gemini=null,string conflictTargets=null,bool agUnlocker=false){
+  void ShowFailure(string code,string instruction=null,bool? gemini=null,string conflictTargets=null,bool agUnlocker=false,string conflictServices=null){
    var info=CodeTable.Lookup(code);
    lastCode=string.IsNullOrEmpty(info.Code)?code:info.Code;lastInstruction=instruction;
    bool gem=gemini??(Program.Gemini||Program.Google||!Program.EffectiveCore);
    string action=CodeTable.ActionFor(info,gem);
    Detail(()=>{
     var i=CodeTable.Lookup(code);
-    return i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker)+"\n"+CodeTable.ActionFor(i,gem);
+    return i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker,conflictServices)+"\n"+CodeTable.ActionFor(i,gem);
    });
    Title(()=>BridgeTitle);
    // A profile switch where neither the new nor the previous profile could be applied leaves a clean (Restored) journal: nothing to restore, so do not claim it.
@@ -637,7 +657,7 @@ namespace AntigravityGeminiDns {
      else if(drift){var hi=StatusInfo(health.Code);lastCode=hi.Code;}
      else if(recoveryNeeded){var ri=StatusInfo("RECOVERY_REQUIRED");lastCode=ri.Code;}
      else if(hasPhase&&!needsRestore&&codeTok!="NRPT_OR_HOSTS_CONFLICT"&&codeTok!="HOSTS_CONFLICT"&&codeTok!="NRPT_GPO_CONFLICT"&&codeTok!="NRPT_CONFLICT"){lastCode="";Title(()=>L.T("Мост отключён"));}
-     else{var ci=StatusInfo(code,AssistedConflictTargets(status),Doctor.HasAgUnlockerMarker(status));lastCode=ci.Code;}
+     else{var ci=StatusInfo(code,AssistedConflictTargets(status),Doctor.HasAgUnlockerMarker(status),AssistedConflictServices(status));lastCode=ci.Code;}
      string pName=status.TryGetProperty("ProfileName",out var pe)&&pe.ValueKind==JsonValueKind.String?pe.GetString():null;
      string pTmpl=status.TryGetProperty("Template",out var te)&&te.ValueKind==JsonValueKind.String?te.GetString():null;
      int hit=active||needsRestore?profiles.FindIndex(p=>p.SelectionId==settings.Profile&&pTmpl!=null&&p.Template==pTmpl):-1;
