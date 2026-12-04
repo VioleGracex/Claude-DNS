@@ -1496,6 +1496,7 @@ function Restore-PreviousProfile($Prev,[string]$NewFailure) {
   Apply-State $prevSelected $prevNet $plain | Out-Null
  }catch{
   $script:Servers=$saved.Servers;$script:Template=$saved.Template;$script:ProfileName=$saved.ProfileName;$script:Targets=$saved.Targets
+  try{Clear-DnsClientCache -ErrorAction SilentlyContinue}catch{}
   throw ('RECOVERY_REQUIRED: the new profile was not applied ('+$NewFailure+') and the previous profile '+$prevName+' could not be restored ('+$_.Exception.Message+'). The bridge is not active.')
  }
  $script:Servers=$saved.Servers;$script:Template=$saved.Template;$script:ProfileName=$saved.ProfileName;$script:Targets=$saved.Targets
@@ -1913,7 +1914,10 @@ function Invoke-RollbackConflicts([switch]$OnlyRestoreOnDisconnect,[switch]$Skip
     if($entry.PSObject.Properties['Comment'] -and $entry.Comment){$addParams['Comment']=[string]$entry.Comment}
     if($entry.PSObject.Properties['NameEncoding'] -and $entry.NameEncoding){$addParams['NameEncoding']=[string]$entry.NameEncoding}
     if($entry.PSObject.Properties['DirectAccessEnabled'] -and [bool]$entry.DirectAccessEnabled){$addParams['DAEnable']=$true}
-    if($entry.PSObject.Properties['DirectAccessDnsServers'] -and @($entry.DirectAccessDnsServers).Count -gt 0){$addParams['DANameServers']=@($entry.DirectAccessDnsServers)}
+    if($entry.PSObject.Properties['DirectAccessDnsServers']){
+     $daServers=@($entry.DirectAccessDnsServers | Where-Object {$_ -is [string] -and ![string]::IsNullOrWhiteSpace($_)})
+     if($daServers.Count -gt 0){$addParams['DANameServers']=$daServers}
+    }
     if($entry.PSObject.Properties['DirectAccessProxyName'] -and $entry.DirectAccessProxyName){$addParams['DAProxyServerName']=[string]$entry.DirectAccessProxyName}
     if($entry.PSObject.Properties['DirectAccessProxyType'] -and $entry.DirectAccessProxyType){$addParams['DAProxyType']=[string]$entry.DirectAccessProxyType}
     if($entry.PSObject.Properties['DirectAccessQueryIPsecEncryption'] -and $entry.DirectAccessQueryIPsecEncryption){$addParams['DAIPsecEncryptionType']=[string]$entry.DirectAccessQueryIPsecEncryption}

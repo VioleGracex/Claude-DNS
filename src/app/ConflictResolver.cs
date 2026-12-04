@@ -603,8 +603,8 @@ namespace AntigravityGeminiDns {
       bool matchApp=string.IsNullOrEmpty(app)||app==exeLow||app.Contains("svchost.exe")||app.Contains("antigravity")||app.Contains("language_server");
       bool matchDoh=PortMatches(rports,dohPort)||(dohPort!=443&&PortMatches(rports,443));
       bool match53=PortMatches(rports,53);
-      bool matchPort=input.PlainDnsMode?(match53||matchDoh):(matchDoh||(proto!=17&&match53));
-      if(!input.PlainDnsMode&&proto==17&&!matchDoh&&match53)continue;
+      bool matchPort=input.PlainDnsMode?(match53||matchDoh):(matchDoh&&(proto==6||proto==256));
+      if(!matchPort)continue;
       bool addrOverlap=AddressesOverlapServers(raddr,input.Servers);
       if(matchApp&&matchPort&&addrOverlap){
        blocks.Add(new FirewallBlockRecord{Name=(string)rule.Name,DisplayName=(string)rule.Name,Program=app,Protocol=proto.ToString(),RemotePort=rports});
@@ -684,7 +684,7 @@ namespace AntigravityGeminiDns {
   }
 
   internal static ZapretState InspectZapret(string[] servers,string template,string[] targets,string overrideDir=null) {
-   var z=new ZapretState{ActiveProcess=HasRunningProcess("winws")};
+   var z=new ZapretState{ActiveProcess=HasRunningProcess("winws")||HasRunningProcess("winws2")};
    string imgPath=null;
    try{
     using var svcKey=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\zapret");
@@ -693,7 +693,7 @@ namespace AntigravityGeminiDns {
    z.ServiceRunning=z.ServiceInstalled&&IsServiceRunning("zapret");
    string dir=overrideDir;
    if(string.IsNullOrEmpty(dir)&&!string.IsNullOrEmpty(imgPath))dir=ExtractZapretDirFromCommandLine(imgPath);
-   if(string.IsNullOrEmpty(dir)&&z.ActiveProcess)dir=TryGetProcessDirectory("winws");
+   if(string.IsNullOrEmpty(dir)&&z.ActiveProcess)dir=TryGetProcessDirectory("winws")??TryGetProcessDirectory("winws2");
    z.InstallDir=dir;
    if(!z.ActiveProcess&&!z.ServiceRunning)return z;
    var desiredHosts=DesiredZapretHosts(template,targets);
@@ -738,7 +738,7 @@ namespace AntigravityGeminiDns {
 
   internal static string ExtractZapretDirFromCommandLine(string cmd) {
    if(string.IsNullOrWhiteSpace(cmd))return null;
-   var m=Regex.Match(cmd,"([A-Za-z]:\\\\[^\"\\r\\n]+?\\\\(?:bin\\\\winws\\.exe|winws\\.exe))",RegexOptions.IgnoreCase);
+   var m=Regex.Match(cmd,"([A-Za-z]:\\\\[^\"\\r\\n]+?\\\\(?:bin\\\\winws2?\\.exe|winws2?\\.exe))",RegexOptions.IgnoreCase);
    if(!m.Success)return null;
    string exe=m.Groups[1].Value;
    string dir=Path.GetDirectoryName(exe);

@@ -431,7 +431,7 @@ namespace AntigravityGeminiDns {
        var p=n.GetIPProperties();int idx=p.GetIPv4Properties()?.Index??-1;
        if(idx<0)try{idx=p.GetIPv6Properties()?.Index??-1;}catch{}
        var addrs=p.UnicastAddresses.Where(a=>!a.Address.IsIPv6LinkLocal).Select(a=>a.Address.ToString()).ToArray();
-       bool passiveTeredo=idx!=primary&&addrs.Length>0&&addrs.All(a=>a.StartsWith("2001:0:",StringComparison.OrdinalIgnoreCase)||a.StartsWith("fe80:",StringComparison.OrdinalIgnoreCase));
+       bool passiveTeredo=idx!=primary&&addrs.Length>0&&addrs.All(a=>a.StartsWith("2001:0:",StringComparison.OrdinalIgnoreCase)||a.StartsWith("fe80:",StringComparison.OrdinalIgnoreCase)||a.StartsWith("fc",StringComparison.OrdinalIgnoreCase)||a.StartsWith("fd",StringComparison.OrdinalIgnoreCase));
        return !passiveTeredo;
       }catch{return true;}
      }).Select(n=>(n.Name,n.Description,n.NetworkInterfaceType==NetworkInterfaceType.Tunnel,n.OperationalStatus==OperationalStatus.Up));

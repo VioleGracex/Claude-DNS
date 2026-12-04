@@ -7,7 +7,8 @@
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
     <AssemblyName>AiDns</AssemblyName>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
+    <SatelliteResourceLanguages>en;ru</SatelliteResourceLanguages>
     <Product>AI DNS</Product>
     <AssemblyTitle>AI DNS</AssemblyTitle>
     <Description>Selective DNS/DoH bridge &amp; patcher for Claude Desktop, Claude CLI and Antigravity on Windows</Description>
@@ -19,7 +20,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <PublishTrimmed>false</PublishTrimmed>
-    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishReadyToRun>true</PublishReadyToRun>
     <TieredPGO>true</TieredPGO>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>

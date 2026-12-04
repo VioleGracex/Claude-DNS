@@ -16,7 +16,7 @@ namespace AntigravityGeminiDns {
 
   internal static string[] Observe() {
    var signals=new List<string>();
-   foreach(string process in new[]{"winws","ag_dns","AmneziaVPN"}) {
+   foreach(string process in new[]{"winws","winws2","ag_dns","ag_unlocker","AmneziaVPN"}) {
     try {
      var running=Process.GetProcessesByName(process);
      if(running.Length!=0)signals.Add("Process: "+process+".exe");

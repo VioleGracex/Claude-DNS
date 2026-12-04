@@ -1488,6 +1488,27 @@ namespace AntigravityGeminiDns {
     } catch { }
    }
 
+   // 1b. For Antigravity IDE 2.9+, read "ideVersion" from resources\app\product.json first.
+   if (targetId == PatchTargetId.AntigravityIde) {
+    string ideDir = Path.GetDirectoryName(filePath);
+    for (int d = 0; d < 4 && !string.IsNullOrEmpty(ideDir); d++) {
+     if (!string.IsNullOrEmpty(allowRoot) && !IsSubPath(allowRoot, ideDir) && !string.Equals(ideDir.TrimEnd('\\'), allowRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) break;
+     foreach (string prodPath in new[] { Path.Combine(ideDir, "product.json"), Path.Combine(ideDir, "resources", "app", "product.json") }) {
+      if (File.Exists(prodPath)) {
+       try {
+        byte[] bytes = PatcherNativeIo.ReadAllBytesSafe(prodPath, out _);
+        using var doc = System.Text.Json.JsonDocument.Parse(bytes);
+        if (doc.RootElement.TryGetProperty("ideVersion", out var iv) && iv.ValueKind == System.Text.Json.JsonValueKind.String) {
+         string v = CleanVersionString(iv.GetString());
+         if (!string.IsNullOrWhiteSpace(v)) return (v, "ProductJsonIdeVersion");
+        }
+       } catch { }
+      }
+     }
+     ideDir = Path.GetDirectoryName(ideDir);
+    }
+   }
+
    // 2. Walk up parent directories within allowRoot to inspect package.json and ASAR archives.
    string dir = Path.GetDirectoryName(filePath);
    for (int depth = 0; depth < 4 && !string.IsNullOrEmpty(dir); depth++) {
