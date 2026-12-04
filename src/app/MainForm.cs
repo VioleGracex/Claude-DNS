@@ -16,7 +16,7 @@ namespace AntigravityGeminiDns {
   // Retired: the provider of a bridge that is still applied but is no longer in the catalog; shown so the field names the real provider, never connected again.
   sealed class ProfileItem{public string Name,Label,Template,Slot;public string SelectionId=>Custom?AppSettings.CustomProfileId:Name;public string[] Servers;public bool Custom=>false;public bool Experimental,Reserve,Retired;
    public ProfileSpec ToSpec()=>new ProfileSpec{Id=SelectionId,Slot=Slot,Template=Template,Servers=Servers,Custom=Custom,Experimental=Experimental,Reserve=Reserve};}
-  const int W=376,H=564,ChromeH=34,HeaderH=8,NavH=54,PageBottom=468;
+  const int W=480,H=620,ChromeH=34,HeaderH=8,NavH=54,PageBottom=524;
   const int TabBridge=0,TabBench=1,TabPatch=2,TabSettings=3,TabInfo=4;
   const string Credit="@narechiyaprincess";
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr hwnd,string app,string ids);
@@ -194,7 +194,7 @@ namespace AntigravityGeminiDns {
 
   // One dense block under the logo: the main button, the profile field, the levels; each field has its caption right above it, with equal gaps.
   // The gap (Theme.SectionGap) is the same above the profile caption, above the levels' caption and above the secondary button; a caption sits CapGap above its field.
-  const int HeroY=6,LogoY=14,LogoS=54,StatusY=72,MainY=120,MainH=36,HeroStripH=44,MainMinW=236,CapH=14,CapGap=4,FieldH=Theme.FieldHeight,ScopeCapY=225,ScopeY=ScopeCapY+CapH+CapGap,ScopeH=38,ProfileCapY=ScopeY+ScopeH+8,ProfileY=ProfileCapY+CapH+CapGap,SecondY=422,SecondH=22,ProfileCardH=SecondY-6-ProfileY,ProfileCardFullH=148,CardHeaderH=36;   // the hero card sits above services and telemetry with balanced vertical rhythm
+  const int HeroY=6,LogoY=14,LogoS=56,StatusY=74,MainY=120,MainH=36,HeroStripH=46,MainMinW=236,CapH=14,CapGap=4,FieldH=Theme.FieldHeight,ScopeCapY=228,ScopeY=ScopeCapY+CapH+CapGap,ScopeH=40,ProfileCapY=ScopeY+ScopeH+10,ProfileY=ProfileCapY+CapH+CapGap,SecondY=478,SecondH=22,ProfileCardH=SecondY-6-ProfileY,ProfileCardFullH=168,CardHeaderH=36;   // wider & taller layout for clean readability
   readonly Label profileCaption=new MetricLabel(),scopeCaption=new MetricLabel();
 
   // benchmark tab

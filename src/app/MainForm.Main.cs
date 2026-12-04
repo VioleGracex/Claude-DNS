@@ -90,7 +90,14 @@ namespace AntigravityGeminiDns {
   bool ServiceHasWarnings=>ServiceReady&&serviceReport?.HasWarnings==true;
   string BridgeTitle=>recoveryNeeded||health?.Kind==HealthKind.Drift||needsRestore&&!isActive||!known?(L.En?"Bridge needs repair":"Мост требует исправления"):trustRevokedWhileActive?L.T("Мост требует перепроверки"):(ServiceHasWarnings||partialBridge)?L.T("Мост подключён частично"):altHostsActive&&!needsRestore?L.T("Запасной режим активен"):isActive?L.T("Мост подключён"):L.T("Мост отключён");
   string BridgeContextSummary()=>ResolveBridgePresentation(health!=null&&health.Kind==HealthKind.Drift&&health.CanFix&&!recoveryNeeded&&needsRestore&&offer==null,offer!=null&&!recoveryNeeded).Subtitle;
-  static string ConflictTargetDetail(string targets)=>string.IsNullOrWhiteSpace(targets)?"":"\n"+(L.En?"Affected namespaces — ":"Затронутые домены — ")+targets;
+  static string ConflictTargetDetail(string targets){
+   if(string.IsNullOrWhiteSpace(targets))return "";
+   if(targets.IndexOf("googleapis.com",StringComparison.OrdinalIgnoreCase)>=0||targets.IndexOf("google.com",StringComparison.OrdinalIgnoreCase)>=0)
+    return "\n"+(L.En?"Another DNS tool (like AGDNS) already manages Antigravity/Google domains.":"Другая DNS-программа (напр. AGDNS) уже управляет доменами Antigravity/Google.");
+   if(targets.IndexOf("anthropic.com",StringComparison.OrdinalIgnoreCase)>=0||targets.IndexOf("claude",StringComparison.OrdinalIgnoreCase)>=0)
+    return "\n"+(L.En?"Another DNS tool already manages Claude domains.":"Другая DNS-программа уже управляет доменами Claude.");
+   return "";
+  }
   static string ConflictSourceDetail(bool agUnlocker)=>agUnlocker?"\n"+Doctor.AgUnlockerMarkerText:"";
   CodeInfo StatusInfo(string code,string conflictTargets=null,bool agUnlocker=false){lastCode=CodeTable.TokenOf(code);Title(()=>BridgeTitle);Detail(()=>{var i=CodeTable.Lookup(code);return code==HealthMonitor.ProviderDown?(L.En?"Check the selected DNS profile below.":"Проверьте выбранный DNS-профиль ниже."):i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker)+"\n"+i.Action;});return CodeTable.Lookup(code);}
   void Settle(string engineOutput,long? evidenceRevision=null,string networkRevision=null){

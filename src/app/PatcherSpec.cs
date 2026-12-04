@@ -112,7 +112,7 @@ namespace AntigravityGeminiDns {
  public static class PatchTargetCatalog {
   public static readonly ImmutableArray<PatchTargetDescriptor> All = ImmutableArray.Create(
    new PatchTargetDescriptor(PatchTargetId.Antigravity, "Antigravity", @"resources\bin\language_server.exe", false),
-   new PatchTargetDescriptor(PatchTargetId.AntigravityIde, "Antigravity IDE", @"resources\app\out\main.js", true),
+   new PatchTargetDescriptor(PatchTargetId.AntigravityIde, "AG IDE", @"resources\app\out\main.js", true),
    new PatchTargetDescriptor(PatchTargetId.CliAgy, "CLI (agy)", "agy.exe", false),
    new PatchTargetDescriptor(PatchTargetId.ClaudeCli, "Claude CLI", @".claude\settings.json", true),
    new PatchTargetDescriptor(PatchTargetId.ClaudeDesktop, "Claude Desktop", @"Claude\claude_desktop_config.json", true)

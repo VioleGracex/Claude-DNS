@@ -221,7 +221,7 @@ namespace AntigravityGeminiDns {
    }
    int bottomMargin=10;
    int availForCard=pageH-bottomMargin-profileY;
-   int profileH=Math.Max(134,Math.Min(150,availForCard));
+   int profileH=Math.Max(134,Math.Min(170,availForCard));
    int cardBottom=profileY+profileH;
    int secondY=cardBottom+6;
    return new BridgeLayoutInfo(hasSub,subY,subH,mainY,stripY,heroBottom,scopeCapY,scopeY,profileY,profileH,secondY);
