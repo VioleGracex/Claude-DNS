@@ -454,7 +454,7 @@ namespace AntigravityGeminiDns {
   }
 
   static RuleEvaluation EvaluateJsonEnvMerge(PatchRule rule, byte[] targetBytes, bool computePredictedBytes) {
-   string originalText = Encoding.UTF8.GetString(targetBytes ?? Array.Empty<byte>());
+   string originalText = Encoding.UTF8.GetString(targetBytes ?? Array.Empty<byte>()).TrimStart('\uFEFF');
    System.Text.Json.Nodes.JsonObject rootObj;
    try {
     var parsed = string.IsNullOrWhiteSpace(originalText)
