@@ -53,7 +53,8 @@ namespace AntigravityGeminiDns {
   // "Подробнее": one in-window panel for provider notes, the last operation's text/action and the manual recovery steps (instead of tooltips).
   RoundPanel detailsPanel,detailsBody;TextBox detailsBox;DarkVScrollBar detailsScroll;Label detailsTitle;readonly PillButton detailsClose=new PillButton(),detailsCopy=new PillButton(),detailsResolve=new PillButton();
   LinkLabel detailsLink;string lastCode="",lastInstruction;bool checksPassed,recoveryNeeded,altHostsActive,hasConflictBackup;bool evidenceUncertain;long evidenceSerial;DateTime networkEvidenceUtc;
-  readonly ToggleRow tgFailover=new ToggleRow(),tgAutoUpdate=new ToggleRow();   // «Настройки» / «Программа» (formerly in the details panel)
+  readonly ToggleRow tgFailover=new ToggleRow(),tgAutoUpdate=new ToggleRow(),tgGuard=new ToggleRow();   // «Настройки» / «Программа»
+  bool killSwitchActive,guardUpdating;
   readonly ToggleRow tgAutostart=new ToggleRow(),tgCloseTray=new ToggleRow(),tgQuiet=new ToggleRow(),tgNotify=new ToggleRow(),tgElevated=new ToggleRow();
   HealthOptions healthOptions;
   readonly RichTextBox logBox=new RichTextBox();
@@ -116,7 +117,7 @@ namespace AntigravityGeminiDns {
 
   MainForm(IUiSession session,bool startHidden) {
    PerfLog.Mark("form ctor begin");windowSession=session??throw new ArgumentNullException(nameof(session));settings=windowSession.LoadSettings()??throw new InvalidOperationException("UI_SESSION_SETTINGS_REQUIRED");string loadedProfile=settings.Profile;settings.NormalizeProfileIdentity();UiDiag.Enabled=windowSession.Interactive;hideOnStart=startHidden&&windowSession.Interactive&&settings.StartHidden;
-   if(windowSession.Interactive){Program.Core=settings.Core||!(settings.EffectiveCore||settings.Gemini||settings.Google);Program.Gemini=settings.Gemini;Program.Ide=settings.Ide;Program.Cli=settings.Cli;Program.Google=settings.Google;L.En=settings.Language=="en";}
+   if(windowSession.Interactive){Program.Core=settings.Core||!(settings.EffectiveCore||settings.Gemini||settings.Google);Program.Gemini=settings.Gemini;Program.Ide=settings.Ide;Program.Cli=settings.Cli;Program.Google=settings.Google;Program.KillSwitchEnabled=settings.GuardClaude;L.En=settings.Language=="en";}
    browserUi=windowSession.CreateBrowserServices()??throw new InvalidOperationException("UI_SESSION_BROWSER_REQUIRED");
    readUi=windowSession.CreateReadOnlyServices()??throw new InvalidOperationException("UI_SESSION_READ_REQUIRED");
    diagnosticUi=windowSession.CreateDiagnosticServices(ShowReportPreview)??throw new InvalidOperationException("UI_SESSION_DIAGNOSTIC_REQUIRED");

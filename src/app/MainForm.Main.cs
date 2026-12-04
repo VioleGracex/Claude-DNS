@@ -604,6 +604,7 @@ namespace AntigravityGeminiDns {
      bool active=status.TryGetProperty("Active",out var a)&&a.ValueKind==JsonValueKind.True&&status.TryGetProperty("State",out var vs)&&(vs.GetString()=="DNS active"||vs.GetString()=="Partial active");
      bool altHosts=status.TryGetProperty("AltHostsActive",out var ah)&&ah.ValueKind==JsonValueKind.True;
      hasConflictBackup=status.TryGetProperty("HasConflictBackup",out var hb)&&hb.ValueKind==JsonValueKind.True;
+     killSwitchActive=status.TryGetProperty("KillSwitchActive",out var ks)&&ks.ValueKind==JsonValueKind.True;
      bool hasPhase=status.TryGetProperty("JournalPhase",out var phase);known=hasPhase;
      string ph=hasPhase?phase.GetString():null;
      // The engine could not answer (WMI hangs, timeout) but the journal file can: a pending restore must keep "Восстановить" available and its manual steps reachable.
@@ -656,6 +657,7 @@ namespace AntigravityGeminiDns {
    AdoptPending();UpdateDetailsText();UpdateButtons();lastStatus=DateTime.UtcNow;
    if(wasActive!=isActive)Notify(isActive?L.T("Мост подключён"):L.T("Мост отключён"));
    if(isActive)_=MeasureSpeedAsync(false);
+   else EnforceClaudeGuard();
   }
   internal static bool TryCopyText(string text){if(string.IsNullOrEmpty(text))return false;try{Clipboard.SetText(text);return true;}catch{return false;}}
   internal static Color BridgeFillFor(bool other,bool recoveryNeeded,bool needsRestore)=>other?Theme.Raised:recoveryNeeded?Theme.Accent:needsRestore?Theme.Red:Theme.Accent;

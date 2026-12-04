@@ -1,10 +1,11 @@
 ﻿[CmdletBinding()]
 param(
- [ValidateSet('status','diagnose','prepare','enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','lease-status')][string]$Action='status',
+ [ValidateSet('status','diagnose','prepare','enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off')][string]$Action='status',
  [ValidateSet('status','enable','disable')][string]$Autostart,
  [ValidateSet('Registry','Task')][string]$AutostartMethod='Registry',
  [switch]$TrustProxy,[switch]$Plain,[switch]$LibraryOnly,[switch]$Repair,
  [switch]$ResolveStale,[switch]$ResolveNrpt,[switch]$ResolveHosts,[switch]$ResolveDoh,[switch]$ResolveFirewall,[switch]$AltHosts,[switch]$PermanentCleanup,
+ [switch]$KillSwitch,[string]$KillSwitchPaths='',
  [string[]]$Servers,
  [string]$Template,
  [string]$ProfileName,
@@ -776,7 +777,8 @@ function Get-StatusFromObservation($s,$rules,$effective,$doh,$DohObserved=$false
   elseif($cb.AltHosts.PSObject.Properties['Template'] -and $cb.AltHosts.Template){$resolver=[string]$cb.AltHosts.Template}
  }
  $partialTargetsList=@(@($skippedTargets)+@($narrowerForeignTargets)+@($upgradeableTargets) | Where-Object {$_} | Sort-Object -Unique)
- [pscustomobject]@{State=$state;Code=$code;Resolver=$resolver;ProfileName=$(if($s -and $s.PSObject.Properties['ProfileName']){$s.ProfileName}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['ProfileName']){[string]$cb.AltHosts.ProfileName}else{''});Template=$(if($s -and $s.PSObject.Properties['Template']){$s.Template}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['Template']){[string]$cb.AltHosts.Template}else{$script:Template});Protocol=$(if($s -and $s.Phase -ne 'Restored'){$s.Protocol}elseif($altHostsActive){'Alternative hosts'}else{'Not configured'});Targets=@(if($s -and $s.Phase -ne 'Restored'){$s.Targets}else{$script:Targets});Servers=@(if($s -and $s.Phase -ne 'Restored'){$s.Servers}elseif($altHostsActive){$altHostsServers});Rules=@(if($s){$s.Rules});JournalPhase=$(if($s){$s.Phase}else{'Absent'});Conflicts=@($analysis.Conflicts | Select-Object Namespace,NameServers,Kind,@{Name='Source';Expression={Get-ConflictSource $_}},@{Name='Name';Expression={if($_.Rule.PSObject.Properties['Name']){[string]$_.Rule.Name}else{''}}},@{Name='DisplayName';Expression={if($_.Rule.PSObject.Properties['DisplayName']){[string]$_.Rule.DisplayName}else{''}}},@{Name='Comment';Expression={if($_.Rule.PSObject.Properties['Comment']){[string]$_.Rule.Comment}else{''}}});HostsConflicts=@($analysis.HostsConflicts);CoexistingRules=@($analysis.CoexistingRules | Select-Object Namespace,NameServers,Relation);CompatibleRules=@($analysis.CompatibleForeign | ForEach-Object {[pscustomobject]@{Target=$_.Target;Name=$_.Rule.Name;NameServers=$_.NameServers}});StaleAgdnsRules=@($analysis.StaleAgdns | Select-Object Name,Namespace,Comment);AdoptedTargets=@($adoptedTargets);AppliedTargets=@($appliedTargets);SkippedTargets=@($skippedTargets);NarrowerForeignTargets=@($narrowerForeignTargets);UpgradeAvailable=($upgradeableTargets.Count -gt 0);UpgradeableTargets=@($upgradeableTargets);CanPartialActivate=([bool]$analysis.CanPartialActivate);ConflictKind=$analysis.ConflictKind;ConflictTargets=@($analysis.ConflictTargets);HasConflictBackup=$hasConflictBackup;AltHostsActive=$altHostsActive;AltHostsTargets=$altHostsTargets;Partial=$partial;PartialTargets=$partialTargetsList;DohSupported=$dohSupported;NrptSupported=$nrptSupported;TransportProof='Not verified on wire';Application='AUTH_REQUIRED_FOR_E2E_TEST';Active=$active}
+ $ksActive=(@(Get-ClaudeKillSwitchRules).Count -gt 0)
+ [pscustomobject]@{State=$state;Code=$code;Resolver=$resolver;ProfileName=$(if($s -and $s.PSObject.Properties['ProfileName']){$s.ProfileName}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['ProfileName']){[string]$cb.AltHosts.ProfileName}else{''});Template=$(if($s -and $s.PSObject.Properties['Template']){$s.Template}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['Template']){[string]$cb.AltHosts.Template}else{$script:Template});Protocol=$(if($s -and $s.Phase -ne 'Restored'){$s.Protocol}elseif($altHostsActive){'Alternative hosts'}else{'Not configured'});Targets=@(if($s -and $s.Phase -ne 'Restored'){$s.Targets}else{$script:Targets});Servers=@(if($s -and $s.Phase -ne 'Restored'){$s.Servers}elseif($altHostsActive){$altHostsServers});Rules=@(if($s){$s.Rules});JournalPhase=$(if($s){$s.Phase}else{'Absent'});Conflicts=@($analysis.Conflicts | Select-Object Namespace,NameServers,Kind,@{Name='Source';Expression={Get-ConflictSource $_}},@{Name='Name';Expression={if($_.Rule.PSObject.Properties['Name']){[string]$_.Rule.Name}else{''}}},@{Name='DisplayName';Expression={if($_.Rule.PSObject.Properties['DisplayName']){[string]$_.Rule.DisplayName}else{''}}},@{Name='Comment';Expression={if($_.Rule.PSObject.Properties['Comment']){[string]$_.Rule.Comment}else{''}}});HostsConflicts=@($analysis.HostsConflicts);CoexistingRules=@($analysis.CoexistingRules | Select-Object Namespace,NameServers,Relation);CompatibleRules=@($analysis.CompatibleForeign | ForEach-Object {[pscustomobject]@{Target=$_.Target;Name=$_.Rule.Name;NameServers=$_.NameServers}});StaleAgdnsRules=@($analysis.StaleAgdns | Select-Object Name,Namespace,Comment);AdoptedTargets=@($adoptedTargets);AppliedTargets=@($appliedTargets);SkippedTargets=@($skippedTargets);NarrowerForeignTargets=@($narrowerForeignTargets);UpgradeAvailable=($upgradeableTargets.Count -gt 0);UpgradeableTargets=@($upgradeableTargets);CanPartialActivate=([bool]$analysis.CanPartialActivate);ConflictKind=$analysis.ConflictKind;ConflictTargets=@($analysis.ConflictTargets);HasConflictBackup=$hasConflictBackup;AltHostsActive=$altHostsActive;AltHostsTargets=$altHostsTargets;Partial=$partial;PartialTargets=$partialTargetsList;DohSupported=$dohSupported;NrptSupported=$nrptSupported;KillSwitchActive=$ksActive;TransportProof='Not verified on wire';Application='AUTH_REQUIRED_FOR_E2E_TEST';Active=$active}
 }
 function Diagnose {
  # One observation for the status and for the answer check below: the second Read-State/Get-Effective pair used to run
@@ -1326,6 +1328,47 @@ function Get-FwOutboundBlockRules {
 function Get-FwAllAgdnsCompatRules {
  try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Select-Object Name,DisplayName)}catch{return @()}
 }
+function Get-ClaudeKillSwitchRules {
+ try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'CLAUDEDNS-KillSwitch-*'} | Select-Object Name,DisplayName)}catch{return @()}
+}
+function Remove-ClaudeKillSwitchRules {
+ $removed=0
+ foreach($r in @(Get-ClaudeKillSwitchRules)){
+  try{Remove-NetFirewallRule -Name $r.Name -ErrorAction Stop;$removed++}catch{}
+ }
+ return $removed
+}
+function Stop-ClaudeProcesses {
+ $closed=@()
+ try{
+  foreach($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object {$_.ProcessName -like '*claude*' -and $_.ProcessName -ne 'ClaudeDns'})){
+   $pth='';try{$pth=[string]$p.Path}catch{}
+   $isTarget=($p.ProcessName -ieq 'claude') -or ($pth -and ($pth -like '*\AnthropicClaude\*' -or $pth -like '*\claude-desktop\*' -or $pth -like '*\WindowsApps\Claude_*' -or ([IO.Path]::GetFileName($pth) -ieq 'claude.exe')))
+   if($isTarget){
+    try{Stop-Process -Id $p.Id -Force -ErrorAction Stop;$closed+=$p.ProcessName}catch{}
+   }
+  }
+ }catch{}
+ return @($closed | Select-Object -Unique)
+}
+function Install-ClaudeKillSwitchRules([string[]]$Paths=@()) {
+ $closed=@(Stop-ClaudeProcesses)
+ $resolved=@($Paths | Where-Object {![string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_)} | ForEach-Object {[IO.Path]::GetFullPath($_)} | Select-Object -Unique)
+ $sha=[Security.Cryptography.SHA256]::Create()
+ $added=@()
+ try{
+  foreach($exe in $resolved){
+   $hashBytes=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($exe.ToLowerInvariant()))
+   $tag=([BitConverter]::ToString($hashBytes) -replace '-','').Substring(0,12)
+   $ruleName='CLAUDEDNS-KillSwitch-'+$tag
+   $disp='Claude DNS Kill-Switch ('+[IO.Path]::GetFileName($exe)+')'
+   try{Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue}catch{}
+   New-NetFirewallRule -Name $ruleName -DisplayName $disp -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Program $exe -Protocol Any -ErrorAction Stop | Out-Null
+   $added+=$ruleName
+  }
+ }finally{$sha.Dispose()}
+ return [pscustomobject]@{Closed=$closed;Rules=$added}
+}
 function New-FwAllowRule([string]$Name,[string]$DisplayName,[string]$Program,[string]$Protocol='Any',[string[]]$RemoteAddress=@(),[string]$RemotePort='',[string]$Service='') {
  $params=@{Name=$Name;DisplayName=$DisplayName;Group='Claude DNS';Direction='Outbound';Action='Allow';Enabled='True';Profile='Any';Protocol=$Protocol;ErrorAction='Stop'}
  if($Program){$params['Program']=$Program}
@@ -1423,6 +1466,8 @@ function Apply-State($selected,$net,[bool]$Unencrypted,$InitialLease=$null) {
   # The revision stays best effort: an unreadable context only makes the caller run its full diagnose, never a rollback.
   if(!$status){$status=Get-Status}
   if(!$status.Active -or $status.State -notin @('DNS active','Partial active')){throw 'APPLY_READBACK_FAILED: effective configuration changed before completion'}
+  [void](Remove-ClaudeKillSwitchRules)
+  $status | Add-Member -NotePropertyName KillSwitchActive -NotePropertyValue $false -Force
   $status | Add-Member -NotePropertyName DnsCacheFlushed -NotePropertyValue $cacheFlushed -Force
   $status | Add-Member -NotePropertyName ContextRevision -NotePropertyValue $context -Force
   $status | Add-Member -NotePropertyName StaleRulesCleaned -NotePropertyValue @($cleanedStale) -Force
@@ -1499,7 +1544,7 @@ function Enable-State([bool]$Trust,[bool]$Unencrypted) {
   # paying for them twice is where the seconds of a repeated "connect" went.
   $assisted=Get-AssistedActionContext
   $status=if($assisted){$assisted.Status}else{Get-Status}
-  if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){return $status}
+  if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){[void](Remove-ClaudeKillSwitchRules);return $status}
   if(!$status.UpgradeAvailable){throw $status.Code}
  }
  $net=Get-Network $Unencrypted
@@ -1544,7 +1589,7 @@ function Enable-State([bool]$Trust,[bool]$Unencrypted) {
     $appliedInActive=@($s.Targets | Where-Object {$_ -notin $skippedInActive})
     foreach($t in $appliedInActive){$p=@($activeEffective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {$es=@(Split-Servers $_.NameServers);(Same-Set $es $s.Servers) -or ($t -in $adoptedInActive -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)});if($p.Count -ne 1){throw 'NRPT_NOT_EFFECTIVE'}}
     $status=Get-StatusFromObservation $s $activeRules $activeEffective $activeDoh ($s.Protocol -eq 'DoH')
-    if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){return $status}
+    if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){[void](Remove-ClaudeKillSwitchRules);return $status}
     if($status.UpgradeAvailable){$upgradeNeeded=$true}else{throw $status.Code}
    }catch{
     # Without -Repair a bridge that no longer verifies is reported as it is. With it, fall through to the compensated switch below (same refusals, same fallback to the previous profile).
@@ -1952,6 +1997,10 @@ function Invoke-RollbackConflicts([switch]$OnlyRestoreOnDisconnect,[switch]$Skip
 # A restore answers with the status after it (Status field), so the window needs no second engine start. A status that cannot be read is simply left out.
 function Invoke-Restore {
  Assert-AssistedContext
+ if($KillSwitch){
+  $ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)})
+  [void](Install-ClaudeKillSwitchRules $ksPaths)
+ }
  $r=Restore-State (Read-State)
  $cb=$null;$cbErr=$null
  try{$cb=Read-ConflictBackup}catch{$cbErr=$_.Exception.Message}
@@ -2203,16 +2252,16 @@ function Invoke-Engine {
    'disable'{return (Set-Autostart -Enable $false)}
   }
  }
- if(@($script:Targets).Count -lt 1 -and $Action -notin @('restore','rollback-conflicts','lease-release','lease-recover','lease-status')){throw 'ENGINE_TARGETS_MISSING: profiles.json not found next to Engine.ps1 and no -Targets given'}
- if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover') -and !(Test-Admin)){throw 'ADMIN_REQUIRED: approve Windows UAC for this operation'}
+ if(@($script:Targets).Count -lt 1 -and $Action -notin @('restore','rollback-conflicts','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off')){throw 'ENGINE_TARGETS_MISSING: profiles.json not found next to Engine.ps1 and no -Targets given'}
+ if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off') -and !(Test-Admin)){throw 'ADMIN_REQUIRED: approve Windows UAC for this operation'}
  $lock=$null
  try {
-  if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover')){
+  if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off')){
    Initialize-StateDirectory;$lock=Open-OperationLock
    # The program that asked for this elevation stopped waiting at NotAfterMs (a UAC prompt approved too late): change nothing.
    if($script:NotAfterMs -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt $script:NotAfterMs){throw 'ELEVATION_EXPIRED: approved after the requesting program stopped waiting; nothing was changed'}
   }
-  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus}}
+  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;Rules=$ksRes.Rules;Closed=$ksRes.Closed;Status=(Get-Status)}};'killswitch-off'{$removed=Remove-ClaudeKillSwitchRules;[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;Removed=$removed;Status=(Get-Status)}}}
  }finally{if($lock){$lock.Dispose()}}
 }
 if($ReadOnlySession) {

@@ -35,6 +35,7 @@ namespace AntigravityGeminiDns {
   public int SettingsVersion=SettingsRecovery.CurrentVersion;   // a file from a newer program is not read (see SettingsRecovery)
   public bool AutoFailover;   // off by default: a confirmed provider failure is offered, never switched by itself
   public bool AutoCheckUpdates=false;
+  public bool GuardClaude=true;   // close Claude Desktop & CLI and enforce Firewall kill-switch when bridge is down
   public string LastUpdateCheckUtc="",LastUpdateLatestVersion="",LastUpdateReleaseUrl="";
   public string PatchAntigravityPath="",PatchIdePath="",PatchCliPath="";
   public static string UserDataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppIdentity.StorageName);
@@ -74,7 +75,7 @@ namespace AntigravityGeminiDns {
    LastAddrSource="";LastAddrTime="";LastAddrServers="";LastAddrTemplate="";
    SavedAddrs=new List<SavedAddr>();Pool=new List<PoolEntry>();
    SettingsVersion=SettingsRecovery.CurrentVersion;ProfileIdentityVersion=1;
-   AutoFailover=false;AutoCheckUpdates=false;
+   AutoFailover=false;AutoCheckUpdates=false;GuardClaude=true;
    LastUpdateCheckUtc="";LastUpdateLatestVersion="";LastUpdateReleaseUrl="";
    PatchAntigravityPath="";PatchIdePath="";PatchCliPath="";
    if(!preserveActiveBridgeScope){

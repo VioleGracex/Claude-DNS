@@ -247,6 +247,7 @@ namespace AntigravityGeminiDns {
    SetBusy(true);offer=null;serviceReport=null;
    Title(()=>action=="restore"?L.T("Отключение…"):L.T("Подключение…"));
    Log(action=="restore"?"Отключение моста…":repair?"Починка моста: "+p.Name:"Подготовка маршрута: "+p.Name);
+   if(action=="restore"&&settings.GuardClaude)EnforceClaudeGuard(forceClose:true);
    if(action=="enable")Log(L.En?"Validating the selected endpoint for this network; the full benchmark is not repeated.":"Проверяю выбранный endpoint для текущей сети; общий замер не повторяется.");
    try {
     // The bridge button requests provider policy; a successful direct transport probe cannot satisfy it.

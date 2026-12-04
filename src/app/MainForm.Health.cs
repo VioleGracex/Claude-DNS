@@ -14,6 +14,11 @@ namespace AntigravityGeminiDns {
    var options=healthOptions=new HealthOptions{Targets=Program.Hosts};
    healthSched=new HealthScheduler(()=>DateTime.UtcNow,options);healthMon=new HealthMonitor(new HealthMonitor.Live(),options);healthCts=new CancellationTokenSource();
    healthTimer=new System.Windows.Forms.Timer{Interval=5000};healthTimer.Tick+=async(_,__)=>await HealthTick();healthTimer.Start();
+   if(windowSession.Interactive){
+    guardTimer=new System.Windows.Forms.Timer{Interval=1500};
+    guardTimer.Tick+=(_,__)=>EnforceClaudeGuard();
+    guardTimer.Start();
+   }
    seenNetwork=NetworkRevisionForEvidence();
    try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged+=OnNetworkChanged;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=OnNetworkAvailabilityChanged;Microsoft.Win32.SystemEvents.PowerModeChanged+=OnPowerChanged;}catch{}
    if(windowSession.Interactive){try{routeWatcher=new RouteWatcher(()=>NetworkMaybeChanged());}catch{}}
@@ -24,7 +29,8 @@ namespace AntigravityGeminiDns {
    routeWatcher=null;
    try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged-=OnNetworkChanged;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=OnNetworkAvailabilityChanged;Microsoft.Win32.SystemEvents.PowerModeChanged-=OnPowerChanged;}catch{}
    try{healthTimer?.Stop();healthTimer?.Dispose();healthCts?.Cancel();healthCts?.Dispose();}catch(ObjectDisposedException){}
-   healthTimer=null;healthCts=null;
+   try{guardTimer?.Stop();guardTimer?.Dispose();}catch(ObjectDisposedException){}
+   healthTimer=null;healthCts=null;guardTimer=null;
   }
   internal void InvalidateNetworkEvidence(){
    Interlocked.Increment(ref evidenceSerial);opSerial++;
@@ -119,6 +125,7 @@ namespace AntigravityGeminiDns {
     checksPassed=false;StatusInfo(r.Code);subLabel.Text=CompactStatusDetail;lastCode=info.Code;
    }
    UpdateButtons();
+   if(r.Code=="RECOVERY_REQUIRED"||r.Kind==HealthKind.Drift)EnforceClaudeGuard();
    if(r.CanFix)_=AutoRepairAsync(r);
    if(lastNotifiedCode!=r.Code){
     lastNotifiedCode=r.Code;
@@ -166,6 +173,25 @@ namespace AntigravityGeminiDns {
      profileSelect.SetSelectedSilently(prevIdx);settings.Profile=prevId;UpdateDetailsText();MarkSelectedRow();
     }
    });
+  }
+  System.Windows.Forms.Timer guardTimer;
+  DateTime lastGuardNotifyUtc=DateTime.MinValue;
+  bool IsBridgeSafeForClaude=>isActive&&!recoveryNeeded&&!altHostsActive&&(health==null||health.Kind==HealthKind.Healthy||health.Kind==HealthKind.Off);
+  internal void EnforceClaudeGuard(bool forceClose=false){
+   if(!windowSession.Interactive||!settings.GuardClaude||exiting||IsDisposed)return;
+   if(!forceClose&&IsBridgeSafeForClaude)return;
+   try{
+    var closed=ClaudeGuard.CloseRunningClaude();
+    if(closed.Length>0){
+     string names=string.Join(", ",closed);
+     Log("Защита Claude: закрыто ("+names+") — мост не активен.");
+     var now=DateTime.UtcNow;
+     if(now-lastGuardNotifyUtc>TimeSpan.FromSeconds(10)){
+      lastGuardNotifyUtc=now;
+      Notify(L.T("Claude закрыт — DNS-мост не активен"));
+     }
+    }
+   }catch{}
   }
  }
 }

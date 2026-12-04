@@ -212,6 +212,9 @@ namespace AntigravityGeminiDns {
    {"Утилита для восстановления стабильного доступа к Claude CLI (Claude Code), Claude Desktop и сервисам Anthropic без перенаправления всего сетевого трафика.","A utility for restoring reliable access to Claude CLI (Claude Code), Claude Desktop, and Anthropic services without routing all system traffic."},
    {"Это не файл настроек Claude DNS.","This is not a Claude DNS settings file."},
    {"Отчёт для поддержки — Claude DNS","Support report — Claude DNS"},
+   {"Claude закрыт — DNS-мост не активен","Claude closed — DNS bridge is not active"},
+   {"Защита Claude (Kill-Switch)","Claude Guard (Kill-Switch)"},
+   {"Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста","Close Claude Desktop/CLI and block in Firewall when bridge is down"},
    {"Должен остаться хотя бы один сервис","At least one service stays selected"},
    {"Все домены Google: Gemini, NotebookLM, AI Studio, поиск, почта и остальные сервисы.","Every Google domain: Gemini, NotebookLM, AI Studio, search, mail and the other services."},
 

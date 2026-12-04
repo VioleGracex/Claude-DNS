@@ -37,10 +37,13 @@ namespace AntigravityGeminiDns {
    tgFailover.Icon=IconKind.Sliders;tgFailover.ShowIconTile=false;tgFailover.Text=L.T("Предлагать резерв");tgFailover.Subtitle="";tgFailover.Font=Theme.FontBody();tgFailover.Divider=false;tgFailover.Bounds=new Rectangle(0,90,cw,32);b.Controls.Add(tgFailover);
    settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));
    tgFailover.Checked=settings.AutoFailover;tgFailover.CheckedChanged+=(_,__)=>{settings.AutoFailover=tgFailover.Checked;SaveSettings();};
-   tgAutoUpdate.Icon=IconKind.Download;tgAutoUpdate.ShowIconTile=false;tgAutoUpdate.Text=L.T("Проверять обновления");tgAutoUpdate.Subtitle="";tgAutoUpdate.Font=Theme.FontBody();tgAutoUpdate.Divider=false;tgAutoUpdate.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgAutoUpdate);
+   tgGuard.Icon=IconKind.Shield;tgGuard.ShowIconTile=false;tgGuard.Text=L.T("Защита Claude (Kill-Switch)");tgGuard.Subtitle="";tgGuard.Font=Theme.FontBody();tgGuard.Divider=false;tgGuard.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgGuard);
+   settingsTip.SetToolTip(tgGuard,L.T("Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста"));
+   tgGuard.Checked=settings.GuardClaude;tgGuard.CheckedChanged+=async(_,__)=>await OnGuardToggledAsync();
+   tgAutoUpdate.Icon=IconKind.Download;tgAutoUpdate.ShowIconTile=false;tgAutoUpdate.Text=L.T("Проверять обновления");tgAutoUpdate.Subtitle="";tgAutoUpdate.Font=Theme.FontBody();tgAutoUpdate.Divider=false;tgAutoUpdate.Bounds=new Rectangle(0,154,cw,32);b.Controls.Add(tgAutoUpdate);
    settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));
    tgAutoUpdate.Checked=settings.AutoCheckUpdates;tgAutoUpdate.CheckedChanged+=(_,__)=>{settings.AutoCheckUpdates=tgAutoUpdate.Checked;SaveSettings();};
-   resetSettingsRow.Icon=IconKind.Refresh;resetSettingsRow.ShowIconTile=false;resetSettingsRow.Text=L.T("Сбросить настройки по умолчанию");resetSettingsRow.Subtitle="";resetSettingsRow.Font=Theme.FontBody();resetSettingsRow.Divider=false;resetSettingsRow.ShowChevron=true;resetSettingsRow.Bounds=new Rectangle(0,154,cw,32);b.Controls.Add(resetSettingsRow);
+   resetSettingsRow.Icon=IconKind.Refresh;resetSettingsRow.ShowIconTile=false;resetSettingsRow.Text=L.T("Сбросить настройки по умолчанию");resetSettingsRow.Subtitle="";resetSettingsRow.Font=Theme.FontBody();resetSettingsRow.Divider=false;resetSettingsRow.ShowChevron=true;resetSettingsRow.Bounds=new Rectangle(0,186,cw,32);b.Controls.Add(resetSettingsRow);
    resetSettingsRow.Click+=(_,__)=>ResetSettingsToDefaults();
   }
   partial void ConfirmResetSettingsForTests(bool bridgeActive,ref bool? decision);
@@ -79,6 +82,8 @@ namespace AntigravityGeminiDns {
    tgQuiet.Checked=settings.StartHidden;
    tgNotify.Checked=settings.Notify;
    tgFailover.Checked=settings.AutoFailover;
+   guardUpdating=true;try{tgGuard.Checked=settings.GuardClaude;}finally{guardUpdating=false;}
+   Program.KillSwitchEnabled=settings.GuardClaude;
    tgAutoUpdate.Checked=settings.AutoCheckUpdates;
    if(!bridgeActive){
     SetScope(BridgeScope.Core|BridgeScope.Ide|BridgeScope.Cli);
@@ -113,7 +118,7 @@ namespace AntigravityGeminiDns {
    if(!string.IsNullOrWhiteSpace(lastInstruction))lastInstruction=Recovery.BuildInstruction(ReadRecoveryJournal())??lastInstruction;
    SuspendLayout();
    try{
-    SwapTexts(this,en);settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));profileCaption.Text=L.En?"DNS profile":"DNS-профиль";scopeCaption.Text=ScopeNote;scopeSel.AccessibleDescription=ScopeNote;
+    SwapTexts(this,en);settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));settingsTip.SetToolTip(tgGuard,L.T("Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста"));settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));profileCaption.Text=L.En?"DNS profile":"DNS-профиль";scopeCaption.Text=ScopeNote;scopeSel.AccessibleDescription=ScopeNote;
     BuildProfiles();int pi=profiles.FindIndex(x=>x.SelectionId==settings.Profile);profileSelect.SetSelectedSilently(pi<0?0:pi);
     scopeSel.Items=ScopeItems();
     nav.AccessibleName=L.T(NavBar.Labels[nav.Selected]);
@@ -243,6 +248,8 @@ namespace AntigravityGeminiDns {
    browserRow.Bounds=new Rectangle(0,yB,iwPx,hBrowser);yB+=hBrowser;
    int hFail=RowH(tgFailover,tgFailover.Text,tgFailover.Subtitle,togTextW);
    tgFailover.Bounds=new Rectangle(0,yB,iwPx,hFail);yB+=hFail;
+   int hGuard=RowH(tgGuard,tgGuard.Text,tgGuard.Subtitle,togTextW);
+   tgGuard.Bounds=new Rectangle(0,yB,iwPx,hGuard);yB+=hGuard;
    int hUpd=RowH(tgAutoUpdate,tgAutoUpdate.Text,tgAutoUpdate.Subtitle,togTextW);
    tgAutoUpdate.Bounds=new Rectangle(0,yB,iwPx,hUpd);yB+=hUpd;
    int hReset=R(31);
@@ -251,6 +258,32 @@ namespace AntigravityGeminiDns {
    settingsCardB.Bounds=new Rectangle(margin,R(4)+cardAH+R(10)+scroll,iwPx,cardBH);
 
    return settingsCardB.Bottom-scroll+R(6);
+  }
+  async Task OnGuardToggledAsync(){
+   if(guardUpdating||IsDisposed)return;
+   bool want=tgGuard.Checked;
+   settings.GuardClaude=want;
+   Program.KillSwitchEnabled=want;
+   SaveSettings();
+   if(!windowSession.Interactive)return;
+   if(want){
+    if(!IsBridgeSafeForClaude){
+     EnforceClaudeGuard(forceClose:true);
+     if(!busy&&!killSwitchActive){
+      try{
+       var res=await Program.Elevate("killswitch-on",cancellationToken:lifeCts.Token);
+       if(!IsDisposed&&res.Code==0){killSwitchActive=true;Log("Kill-Switch брандмауэра включён для Claude.");}
+      }catch{}
+     }
+    }
+   }else{
+    if(!busy&&killSwitchActive){
+     try{
+      var res=await Program.Elevate("killswitch-off",cancellationToken:lifeCts.Token);
+      if(!IsDisposed&&res.Code==0){killSwitchActive=false;Log("Kill-Switch брандмауэра отключён.");}
+     }catch{}
+    }
+   }
   }
   partial void ConfirmPreviousCopyForTests(string path,ref bool? decision);
   bool ConfirmPreviousCopy(string path){
