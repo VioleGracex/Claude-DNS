@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+
+namespace AntigravityGeminiDns {
+ public sealed class AppSettings {
+  public bool CloseToTray=true;
+  public bool StartHidden=true;
+  public bool Notify=true;
+  public bool Core=true;   // Claude CLI (Claude Code): core Anthropic/Claude hosts; on by default
+  public bool Gemini=true;   // Claude Desktop: extra desktop/asset/SSO hosts; on by default
+  bool? ide,cli;
+  public bool Ide{get=>ide??Core;set=>ide=value;}
+  public bool Cli{get=>cli??Core;set=>cli=value;}
+  public bool Google;   // Browser / All Claude: suffix namespaces (.anthropic.com, .claude.ai, .claude.com, .claudeusercontent.com)
+  [System.Text.Json.Serialization.JsonIgnore]public bool EffectiveCore=>Core||Ide||Cli;
+  public string Language="ru";   // "ru" or "en"; switching restarts the program
+  [System.Text.Json.Serialization.JsonIgnore]public bool NoSave;   // a render run or the self-test works on defaults and never writes the owner's file
+  public string Browser="";   // the browser used for Google (BrowserCatalog id, "other" or empty); only read from the system, never changed there
+  public bool TrayHintShown;
+  public string AutostartPath="";              // the exe the user chose for autostart («Файл автозапуска»); empty = this running copy
+  public string PreviousCopy="";               // the exe the autostart entry named before it was moved here; offered for deletion, never deleted on its own
+  public string Profile=ProfileCatalog.BuiltIn.Default;
+  public string CustomName="";
+  public string CustomServers="";
+  public string CustomTemplate="";
+  public int WinX=int.MinValue,WinY=int.MinValue;   // last window position (screen pixels); restored only if it is still on a screen
+  // Where the addresses of the last successful connect came from: "pinned" or "found" (bootstrap) at LastAddrTime (UTC, round-trip format).
+  public string LastAddrSource="",LastAddrTime="",LastAddrServers="",LastAddrTemplate="";
+  // up to four addresses per profile that an earlier bootstrap found, with the date; tried after the pins and before a new bootstrap.
+  public List<SavedAddr> SavedAddrs=new List<SavedAddr>();
+  // v1.3: the Top-3 working profiles of the last measurement (checked first on a switch) and the opt-in offer of a working provider after a confirmed failure
+  public List<PoolEntry> Pool=new List<PoolEntry>();
+  public int SettingsVersion=SettingsRecovery.CurrentVersion;   // a file from a newer program is not read (see SettingsRecovery)
+  public bool AutoFailover;   // off by default: a confirmed provider failure is offered, never switched by itself
+  public bool AutoCheckUpdates=false;
+  public string LastUpdateCheckUtc="",LastUpdateLatestVersion="",LastUpdateReleaseUrl="";
+  public string PatchAntigravityPath="",PatchIdePath="",PatchCliPath="";
+  public static string UserDataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppIdentity.StorageName);
+  internal static string FilePath=>Path.Combine(UserDataDir,"settings.json");
+  // a file that cannot be used (broken, wrong types, a newer version) gives the defaults; the file is kept as a dated copy and the reason is noted in LoadNote
+  public static string LoadNote;
+  public static AppSettings Load(){
+   try{
+    if(File.Exists(FilePath)){
+     var parsed=SettingsRecovery.Parse(File.ReadAllText(FilePath));
+     if(parsed.Settings!=null)return parsed.Settings;
+     SettingsRecovery.Quarantine(FilePath,parsed.Reason,DateTime.UtcNow);
+     LoadNote=parsed.Reason;
+    }
+   }catch{LoadNote="READ_FAILED";}
+   return new AppSettings();
+  }
+  public const string CustomProfileId="__custom__";
+  public int ProfileIdentityVersion;
+  [System.Text.Json.Serialization.JsonIgnore]public string LastSaveError {get;private set;}
+  // Old files used the display name as identity, including names colliding with built-ins.
+  // Preserve that user's endpoint on migration; subsequent selections use an explicit ID.
+  // A built-in that left the catalog (retired providers such as xbox-dns.ru) or any unknown name selects the default; the own profile's fields stay as they are.
+  public void NormalizeProfileIdentity(){
+   ide??=Core;cli??=Core;
+   if(!EffectiveCore&&!Gemini&&!Google)Core=true;
+   if(Language!="ru"&&Language!="en")Language="ru";
+   if(ProfileIdentityVersion<1){if(!string.IsNullOrWhiteSpace(CustomTemplate)&&string.Equals((Profile??"").Trim(),(CustomName??"").Trim(),StringComparison.OrdinalIgnoreCase))Profile=CustomProfileId;ProfileIdentityVersion=1;}
+   if(Profile==CustomProfileId&&!MainForm.TryParseCustom(CustomName,CustomServers,CustomTemplate,out _,out _,out _,out _))Profile=ProfileCatalog.BuiltIn.Default;
+   if(Profile!=CustomProfileId&&ProfileCatalog.BuiltIn.Find(Profile??"")==null)Profile=ProfileCatalog.BuiltIn.Default;
+  }
+  public void ResetToDefaults(bool preserveActiveBridgeScope=false,string preserveProfile=null){
+   CloseToTray=true;StartHidden=true;Notify=true;
+   Language="ru";Browser="";TrayHintShown=false;AutostartPath="";PreviousCopy="";
+   CustomName="";CustomServers="";CustomTemplate="";
+   WinX=int.MinValue;WinY=int.MinValue;
+   LastAddrSource="";LastAddrTime="";LastAddrServers="";LastAddrTemplate="";
+   SavedAddrs=new List<SavedAddr>();Pool=new List<PoolEntry>();
+   SettingsVersion=SettingsRecovery.CurrentVersion;ProfileIdentityVersion=1;
+   AutoFailover=false;AutoCheckUpdates=false;
+   LastUpdateCheckUtc="";LastUpdateLatestVersion="";LastUpdateReleaseUrl="";
+   PatchAntigravityPath="";PatchIdePath="";PatchCliPath="";
+   if(!preserveActiveBridgeScope){
+    Core=true;Ide=true;Cli=true;Gemini=true;Google=false;
+    Profile=ProfileCatalog.BuiltIn.Default;
+   }else{
+    Profile=!string.IsNullOrWhiteSpace(preserveProfile)&&ProfileCatalog.BuiltIn.Find(preserveProfile)!=null?preserveProfile:ProfileCatalog.BuiltIn.Default;
+   }
+  }
+  public static void ClearLocalUserCache(string userDataDir){
+   if(string.IsNullOrWhiteSpace(userDataDir)||!Directory.Exists(userDataDir))return;
+   foreach(string name in new[]{"benchmark-history.json","operations.json","last-operation.json","ui-errors.log","settings-recovery.log"}){
+    try{string p=Path.Combine(userDataDir,name);if(File.Exists(p))File.Delete(p);}catch{}
+   }
+   try{
+    foreach(string broken in Directory.EnumerateFiles(userDataDir,"settings.json.broken-*",SearchOption.TopDirectoryOnly)){
+     try{File.Delete(broken);}catch{}
+    }
+   }catch{}
+  }
+  public bool Save()=>TrySaveTo(FilePath);
+  internal bool TrySaveTo(string path){
+   try{SaveTo(path);LastSaveError=null;return true;}
+   catch(Exception e) when(e is IOException||e is UnauthorizedAccessException||e is System.Security.SecurityException){LastSaveError=e.GetType().Name;return false;}
+  }
+  internal void SaveChecked()=>SaveTo(FilePath);
+  internal void SaveTo(string path){
+   if(NoSave)return;
+   Directory.CreateDirectory(Path.GetDirectoryName(path));
+   string key=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))).Substring(0,16);
+   using var mutex=new System.Threading.Mutex(false,"Local\\ClaudeDnsSettings-"+key);
+   bool held=false;
+   try{
+    try{held=mutex.WaitOne(2000);}catch(System.Threading.AbandonedMutexException){held=true;}
+    if(!held)throw new IOException("Settings file is busy in another instance.");
+    string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+    try{
+     byte[] bytes=System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(this,Program.JsonOptions));
+     using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough)){
+      fs.Write(bytes,0,bytes.Length);
+      fs.Flush(true);
+     }
+     int[] backoff={30,60,120,200};
+     for(int attempt=0;;attempt++){
+      try{
+       if(File.Exists(path))File.Replace(tmp,path,null,ignoreMetadataErrors:true);
+       else File.Move(tmp,path);
+       break;
+      }catch(Exception ex) when(attempt<backoff.Length&&((ex is IOException io&&((io.HResult&0xffff)==32||(io.HResult&0xffff)==33||(io.HResult&0xffff)==1175||(io.HResult&0xffff)==1176))||(ex is UnauthorizedAccessException&&File.Exists(path)))){
+       System.Threading.Thread.Sleep(backoff[attempt]);
+      }
+     }
+    }finally{try{if(File.Exists(tmp))File.Delete(tmp);}catch{}}
+   }finally{if(held)mutex.ReleaseMutex();}
+  }
+ }
+}

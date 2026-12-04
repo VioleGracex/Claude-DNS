@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+    <AssemblyName>ClaudeDns</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>Claude DNS</Product>
+    <AssemblyTitle>Claude DNS</AssemblyTitle>
+    <Description>Selective DNS/DoH bridge for Claude Desktop, Claude CLI and Anthropic services on Windows</Description>
+    <Copyright>MIT License</Copyright>
+    <RootNamespace>AntigravityGeminiDns</RootNamespace>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <TieredPGO>true</TieredPGO>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine scripts and the provider catalog live inside the exe; ScriptStore stages them with an ACL and SHA-256 check. -->
+    <EmbeddedResource Include="Engine.ps1" LogicalName="Engine.ps1" />
+    <EmbeddedResource Include="Integration.ps1" LogicalName="Integration.ps1" />
+    <EmbeddedResource Include="EmergencyRestore.ps1" LogicalName="EmergencyRestore.ps1" />
+    <EmbeddedResource Include="profiles.json" LogicalName="profiles.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="OfflineTests*.cs" />
+    <Compile Remove="SyntheticScenarios.cs" />
+    <Compile Remove="UiSurfaceCheck*.cs" />
+    <Compile Remove="Broker*.cs" />
+    <Compile Remove="MainForm.Patch.cs" />
+    <Compile Remove="PatcherCli.cs" />
+    <Compile Remove="PatcherExecutor.cs" />
+    <Compile Remove="PatcherJournal.cs" />
+    <Compile Remove="PatcherScanner.cs" />
+    <Compile Remove="PatcherSpec.cs" />
+  </ItemGroup>
+</Project>

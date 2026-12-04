@@ -1,0 +1,28 @@
+name: Ошибка / Bug report
+description: Воспроизводимая проблема с мостом, замером, патчером, обновлениями или интерфейсом.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Опишите проблему на русском или английском. Не публикуйте токены, приватные DoH URL, сырые настройки и журналы. Отчёт для поддержки сначала проверьте в предпросмотре.
+        Возможная уязвимость / Suspected vulnerability: сначала прочитайте [SECURITY.md](https://github.com/narechiyaprincess/Antigravity-Gemini-DNS/blob/main/SECURITY.md), не раскрывайте детали в этом issue.
+  - type: input
+    id: environment
+    attributes:
+      label: Версия приложения и Windows / App and Windows version
+      placeholder: "1.2.0; Windows 11 / 10 x64, build ..."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Шаги, ожидание и результат / Steps, expected and actual result
+      description: Укажите профиль и выбранные сервисы, код ошибки, режим (NRPT DoH / Plain DNS / AltHosts / Патчер), наличие VPN/TUN, Zapret или собственного DNS браузера. Частные адреса не нужны.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Проверенный отчёт или снимок / Reviewed report or screenshot
+      description: Необязательно. Удалите персональные данные; не прикладывайте сырые state.json, settings.json, conflict-backup.json или patcher-journal.json.

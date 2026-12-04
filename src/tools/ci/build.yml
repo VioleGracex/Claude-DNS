@@ -1,0 +1,76 @@
+# CI workflow: builds Antigravity-Gemini DNS, runs the STANDARD automated verification gate
+# (build, self-test, Engine PS, offline E2E, consolidated contracts, UI smoke/DPI, empty-dir check),
+# packages the portable win-x64 ZIP + SHA256SUMS.txt, uploads them as a workflow artifact, and
+# for a tag v* verifies the tag matches <Version> in the csproj and creates a DRAFT GitHub Release.
+name: build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read product version
+        id: ver
+        shell: pwsh
+        run: |
+          $csproj = Get-Content -Raw src/app/AntigravityGeminiDns.csproj
+          $ver = [regex]::Match($csproj, '<Version>([^<]+)</Version>').Groups[1].Value
+          if (-not $ver) { throw 'Version not found in AntigravityGeminiDns.csproj' }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Verify release tag matches project version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tagVer = "${{ github.ref_name }}" -replace '^[vV]', ''
+          $projVer = "${{ steps.ver.outputs.version }}"
+          if ($tagVer -ne $projVer) {
+            throw "Release tag '$tagVer' does not match AntigravityGeminiDns.csproj Version '$projVer'."
+          }
+
+      # Respect global.json (exact feature-band latestPatch pin).
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Automated gate: STANDARD mode runs build, self-test, Engine PS, deduplicated E2E,
+      # consolidated contracts, UI smoke/DPI, and empty-dir verification under a non-elevated
+      # token (GitHub windows-latest defaults to elevated runneradmin, which ScriptStore/tests forbid).
+      - name: Gate (test.ps1 -Mode STANDARD, non-elevated)
+        shell: powershell
+        run: |
+          $ps5 = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+          powershell -NoProfile -ExecutionPolicy Bypass -File src/tools/Invoke-NonElevated.ps1 -FilePath $ps5 -ArgumentString '-NoProfile -ExecutionPolicy Bypass -File src/tools/test.ps1 -Mode STANDARD -Tag ci'
+
+      - name: Package (zip + SHA256SUMS.txt)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File src/app/Package.ps1 -ExePath src/.work/logs/ci/release/AntigravityGeminiDns.exe -OutputDirectory src/.work/dist -ReadmePath README.md
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: antigravity-gemini-dns-package
+          path: |
+            src/.work/dist/*.zip
+            src/.work/dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      # A tag v* gets a draft release with the portable ZIP and SHA256SUMS.txt: a person reviews and publishes it.
+      - name: Draft release for a tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            src/.work/dist/*.zip
+            src/.work/dist/SHA256SUMS.txt

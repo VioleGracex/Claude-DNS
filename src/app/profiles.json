@@ -1,0 +1,1044 @@
+{
+  "schema": 1,
+  "default": "luma.dagami.ru",
+  "targets": ["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai"],
+  "geminiTargets": ["claude.com", "sso.claude.com", "downloads.claude.ai", "assets-proxy.anthropic.com"],
+  "googleTargets": [".anthropic.com", ".claude.ai", ".claude.com", ".claudeusercontent.com"],
+  "version": "2026.12.04.1-claude",
+  "updated": "2026-12-04",
+  "policy": "A server IP is pinned only after: (1) the host name resolved identically by the system resolver and public DoH cross-checks, (2) TLS on the provider NAME validated with the default certificate chain, (3) an RFC 8484 DoH query was answered. Enabling the bridge still runs the full preflight (DoH + TLS to the answer IP for all active Claude/Anthropic domains) and refuses on failure.",
+  "profiles": [
+    {
+      "id": "dns.malw.link", "slot": "P1", "aliases": [],
+      "template": "https://dns.malw.link/dns-query",
+      "servers": ["179.254.166.171", "164.5.224.81"],
+      "reserve": false,
+      "origin": "release 1.0.0; re-checked 2026-12-01 (both pins: DoH HTTP/2 + SNI proxy 48.102.233.174 + TLS OK on all 4 Antigravity/Gemini domains)",
+      "note": "Оба адреса (179.254.166.171, 164.5.224.81) подтверждены 2026-12-01: DoH + прокси-ответ (48.102.233.174) + TLS OK на всех 4 доменах Antigravity/Gemini; нативные клиенты требуют проверки в вашей сети.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "dns.malw.link (operator self-description)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "PARTIAL",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://info.dns.malw.link/setup",
+            "retrievedOn": "2026-11-03",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Windows11 instructions explicitly associate 179.254.166.171 with the DoH template. Alternate DNS164.5.224.81 has HTTPS disabled in that example; this does not prove lack of DoH capability.",
+            "endpoint": "https://dns.malw.link/dns-query",
+            "pins": [
+              "179.254.166.171"
+            ]
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Bundled catalog review (2026-11)"
+        ],
+        "limits": [
+          "Publication date not stated. No independent operator verification.",
+          "DOC_ONLY source retrieval is not a measurement date or a second independent network.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.bezmezhau.com", "slot": "P6", "aliases": ["bezmezhau"],
+      "template": "https://dns.bezmezhau.com/dns-query",
+      "servers": ["143.20.64.55", "31.58.216.201"],
+      "reserve": false,
+      "origin": "bootstrap 2026-10-11; re-checked 2026-12-01 (both 143.20.64.55 and 31.58.216.201 passed DoH HTTP/2 + SNI proxy + TLS OK on all 4 targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["143.20.64.55", "31.58.216.201"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["143.20.64.55", "31.58.216.201"],
+        "excluded": [],
+        "tls": "CN=dns.bezmezhau.com, h2, TLS_OK_HTTP_404",
+        "replaced": ["181.215.40.49"]
+      },
+      "note": "Основной DoH-узел Bezmezhau (bezmezhau.com/en/antigravity); DoT отделён от DoH. 2026-12-01 оба адреса (143.20.64.55, 31.58.216.201) прошли DoH + SNI-прокси + TLS для всех 4 доменов Antigravity/Gemini. РФ-зеркало: sync.bezmezhau.com в резервном пуле.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Bezmezhau (operator self-description)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://bezmezhau.com/en/setup",
+            "retrievedOn": "2026-11-03",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes the exact DoH endpoint https://dns.bezmezhau.com/dns-query separately from Plain DNS. Explicit IPv4-to-DoH pin association was not published.",
+            "endpoint": "https://dns.bezmezhau.com/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Bundled catalog review (2026-11)"
+        ],
+        "limits": [
+          "Publication date not stated. Only verified pins are retained; native client routing requires local verification.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "free.pereval.top", "slot": "P9", "aliases": ["pereval"],
+      "template": "https://free.pereval.top/dns-query",
+      "servers": ["153.80.200.170"],
+      "reserve": false,
+      "origin": "catalog candidate 2026-11-26; re-checked 2026-12-01 (153.80.200.170 passed DoH HTTP/2 + SNI proxy 162.35.51.217 + TLS OK on all 4 targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["153.80.200.170"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["153.80.200.170"],
+        "excluded": [],
+        "tls": "CN=pereval.top, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "Перевал Smart DNS (pereval.top): явно поддерживает домены Antigravity и Gemini. 2026-12-01 адрес 153.80.200.170 прошёл DoH + SNI-прокси (162.35.51.217) + TLS OK на всех 4 доменах.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Pereval DNS (amak-tech/pereval operator self-description)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://pereval.top/",
+            "retrievedOn": "2026-11-26",
+            "sourceDate": "2026-11-16",
+            "sourceDateKind": "UPDATED",
+            "method": "DOC_ONLY",
+            "claim": "Publishes free.pereval.top DoH endpoint and explicit Antigravity/Gemini target domain coverage.",
+            "endpoint": "https://free.pereval.top/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "No native client L4/L5 verification from target network yet.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.dagami.ru", "slot": "P10", "aliases": ["dagami"],
+      "template": "https://dns.dagami.ru/dns-query",
+      "servers": ["48.102.213.179"],
+      "reserve": false,
+      "origin": "catalog candidate 2026-11-26; re-checked 2026-12-01 (48.102.213.179 passed DoH HTTP/2 + SNI proxy 179.254.186.80 + TLS OK on all 4 targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["48.102.213.179"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["48.102.213.179"],
+        "excluded": [],
+        "tls": "CN=dns.dagami.ru, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "Основной узел Dagami Smart DNS: 2026-12-01 адрес 48.102.213.179 прошёл DoH + SNI-прокси (179.254.186.80) + TLS OK на всех 4 доменах Antigravity/Gemini. Общий оператор с luma/doh/ad.dagami.ru и dns.magicdns.ru.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Dagami DNS (operator_group dagami_shared)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.dagami.ru/",
+            "retrievedOn": "2026-11-26",
+            "sourceDate": "2026-11-21",
+            "sourceDateKind": "UPDATED",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.dagami.ru/dns-query DoH endpoint; same operator group as dns.magicdns.ru.",
+            "endpoint": "https://dns.dagami.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Operator DoH documentation review (dagami.ru)"
+        ],
+        "limits": [
+          "Shares operator group with other dagami.ru endpoints and dns.magicdns.ru.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "luma.dagami.ru", "slot": "P13", "aliases": ["dagami-luma"],
+      "template": "https://luma.dagami.ru/dns-query",
+      "servers": ["91.218.247.249"],
+      "reserve": false,
+      "origin": "added 2026-12-01 (91.218.247.249 passed DoH HTTP/2 + SNI proxy 91.218.247.249 + TLS OK on all 4 Antigravity/Gemini targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["91.218.247.249"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["91.218.247.249"],
+        "excluded": [],
+        "tls": "CN=luma.dagami.ru, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "Отдельный узел Dagami Luma (91.218.247.249): 2026-12-01 прошёл DoH + SNI-прокси + TLS OK на всех 4 доменах Antigravity/Gemini. Проксирует широкий набор доменов через свой шлюз; используется в NRPT только для выбранных доменов AGDNS.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Dagami DNS Luma node (operator_group dagami_shared)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.dagami.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://luma.dagami.ru/dns-query DoH endpoint for AI and international service routing.",
+            "endpoint": "https://luma.dagami.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Shares operator group with dagami.ru; proxies broadly when queried outside AGDNS NRPT scope.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.dns-ai.ru", "slot": "P5", "aliases": ["dns-ai"],
+      "template": "https://dns.dns-ai.ru/dns-query",
+      "servers": ["45.15.184.29", "46.29.165.153"],
+      "reserve": false,
+      "experimental": true,
+      "origin": "bootstrap updated 2026-12-01 from live DNS (45.15.184.29 passed DoH + Core SNI proxy 31.31.207.68 + TLS OK; 46.29.165.153 saw TLS EOF on probe host)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["45.15.184.29", "46.29.165.153"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["45.15.184.29", "46.29.165.153"],
+        "excluded": [],
+        "tls": "CN=dns-ai.ru, h2, TLS_OK_HTTP_404",
+        "replaced": ["194.87.196.13", "45.151.102.219"]
+      },
+      "note": "DNS-AI (обновлённые адреса 45.15.184.29, 46.29.165.153 от 2026-12-01). Узел 45.15.184.29 прошёл DoH и TLS для доменов Antigravity (через 31.31.207.68); для Gemini отдаёт пул с 152.228.98.30, который давал таймаут в проверочной сети.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "DNS-AI (confeden/DNS-AI)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": "Bootstrap IPs rotated on 2026-12-01 from 194.87.196.13/45.151.102.219 to 45.15.184.29/46.29.165.153.",
+        "sources": [
+          {
+            "url": "https://github.com/confeden/DNS-AI",
+            "retrievedOn": "2026-11-26",
+            "sourceDate": "2026-11-21",
+            "sourceDateKind": "UPDATED",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.dns-ai.ru/dns-query endpoint for AI services in RF/BY.",
+            "endpoint": "https://dns.dns-ai.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Operator DoH documentation review (dns-ai.ru)"
+        ],
+        "limits": [
+          "Second pin 46.29.165.153 and secondary Gemini proxy 152.228.98.30 timed out on probe host; requires local benchmark.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "cf.dns-ai.ru", "slot": "P14", "aliases": ["dns-ai-cf"],
+      "template": "https://cf.dns-ai.ru/dns-query",
+      "servers": ["104.21.82.125", "172.67.157.232"],
+      "reserve": false,
+      "experimental": true,
+      "origin": "added 2026-12-01 (Cloudflare-fronted DNS-AI mirror; both IPs passed DoH HTTP/2 127ms + SNI proxy 31.31.207.68 + TLS OK for Core + gemini.google.com)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["104.21.82.125", "172.67.157.232"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["104.21.82.125", "172.67.157.232"],
+        "excluded": [],
+        "tls": "CN=dns-ai.ru, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "Cloudflare-зеркало DNS-AI (104.21.82.125, 172.67.157.232): 2026-12-01 оба адреса прошли DoH и TLS для Antigravity и gemini.google.com (31.31.207.68); на geminiweb-pa возможны таймауты в зависимости от сети.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "DNS-AI Cloudflare mirror (dns-ai.ru)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns-ai.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://cf.dns-ai.ru/dns-query as Cloudflare-backed DoH fallback for DNS-AI.",
+            "endpoint": "https://cf.dns-ai.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Cloudflare edge IPv4 pins may rotate over time; shares backend proxy with dns.dns-ai.ru.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "eu.geohide.ru", "slot": "P8", "aliases": ["geohide-eu"],
+      "template": "https://eu.geohide.ru/dns-query",
+      "servers": ["5.175.161.3", "5.175.161.40", "31.25.239.132", "143.20.64.192"],
+      "reserve": false,
+      "experimental": true,
+      "origin": "bootstrap 2026-10-26; updated 2026-12-01 with 4 active EU pool IPs (probe host observed timeout/EOF, likely ISP filtering)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["5.175.161.3", "5.175.161.40", "31.25.239.132", "37.221.93.128", "37.221.93.141", "45.13.237.213", "143.20.64.192"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01 (probe host observed timeout/EOF)",
+        "pinned": ["5.175.161.3", "5.175.161.40", "31.25.239.132", "143.20.64.192"],
+        "excluded": ["37.221.93.128", "37.221.93.141", "45.13.237.213"],
+        "tls": "CN=geohide.ru (SAN covers eu.geohide.ru)",
+        "replaced": []
+      },
+      "note": "Европейский узел GeoHide (обновлённый пул 2026-12-01: 5.175.161.3, 5.175.161.40, 31.25.239.132, 143.20.64.192). В проверочной среде зафиксированы таймауты (возможна фильтрация провайдером); требует локального замера. Резервные узлы geohide.ru, dns.geohide.ru и us.geohide.ru находятся в резервном пуле.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "GeoHide (operator self-description; EU regional endpoint)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "PATH_ONLY",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://geohide.ru/",
+            "retrievedOn": "2026-11-03",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Describes an EU DNS/proxy region and the common /dns-query architecture.",
+            "endpoint": null,
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Bundled catalog review (2026-11)"
+        ],
+        "limits": [
+          "Publication date not stated. Probe host observed timeout/EOF on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.zapret.moe", "slot": "P7", "aliases": ["zapret"],
+      "template": "https://dns.zapret.moe/dns-query",
+      "servers": ["188.114.96.1", "188.114.97.1"],
+      "reserve": false,
+      "experimental": true,
+      "origin": "bootstrap 2026-10-26; pins updated 2026-12-01 to live Cloudflare pins 188.114.96.1 and 188.114.97.1 (DoH OK, returns SNI proxy 185.4.64.180; target TLS timed out on probe host)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["188.114.96.1", "188.114.97.1"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH probe 2026-12-01",
+        "pinned": ["188.114.96.1", "188.114.97.1"],
+        "excluded": [],
+        "tls": "CN=zapret.moe, h2",
+        "replaced": ["38.180.241.191", "83.217.211.149"]
+      },
+      "note": "Zapret DNS с актуальными адресами 188.114.96.1 и 188.114.97.1 (2026-12-01; прежние 83.217.211.149 и 38.180.241.191 заменены). DoH отвечает для всех 4 доменов (SNI-прокси 185.4.64.180), но TLS к прокси давал таймаут в проверочной сети — требуется локальный замер.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Zapret DNS (operator self-description)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": "Updated bundled pins to 188.114.96.1/188.114.97.1 after legacy 83.217.211.149 and 38.180.241.191 migrations; DoH answered on 2026-12-01 but target proxy 185.4.64.180 TLS timed out on probe host.",
+        "sources": [
+          {
+            "url": "https://wiki2.zapret.moe/Zapret/zapret-dns",
+            "retrievedOn": "2026-11-26",
+            "sourceDate": "2026-10-14",
+            "sourceDateKind": "PAGE_LABEL",
+            "method": "DOC_ONLY",
+            "claim": "Publishes the exact DoH endpoint https://dns.zapret.moe/dns-query.",
+            "endpoint": "https://dns.zapret.moe/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Bundled catalog review (2026-11)"
+        ],
+        "limits": [
+          "DoH availability does not guarantee reachability of the returned SNI proxy IP 185.4.64.180 on every ISP.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "doh.dagami.ru-2053", "slot": "P15", "aliases": ["dagami-2053", "doh.dagami.ru:2053"],
+      "template": "https://doh.dagami.ru:2053/dns-query",
+      "servers": ["31.76.52.235"],
+      "reserve": false,
+      "experimental": true,
+      "origin": "added 2026-12-01 (alt-port 2053 Dagami mirror; bootstrap 31.76.52.235 verified via sys/CF/Google DNS; TLS EOF on probe host)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["31.76.52.235"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01 (TLS EOF on probe host)",
+        "pinned": ["31.76.52.235"],
+        "excluded": [],
+        "tls": "unverified from probe host on 2026-12-01",
+        "replaced": []
+      },
+      "note": "Зеркало Dagami на нестандартном порту 2053 (31.76.52.235) для сетей с фильтрацией 443 порта. В проверочной среде 2026-12-01 зафиксирован обрыв TLS; остаётся экспериментальным до локального замера «Работает».",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Dagami DNS alt-port 2053 mirror (operator_group dagami_shared)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.dagami.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes alternative port 2053 DoH endpoint https://doh.dagami.ru:2053/dns-query.",
+            "endpoint": "https://doh.dagami.ru:2053/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Probe host observed TLS EOF on 2026-12-01; non-443 ports may be filtered on some networks.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "sync.bezmezhau.com", "slot": "P16", "aliases": ["bezmezhau-sync"],
+      "template": "https://sync.bezmezhau.com/dns-query",
+      "servers": ["178.18.158.197"],
+      "reserve": true,
+      "origin": "added 2026-12-01 (official Bezmezhau RF endpoint; 178.18.158.197 passed DoH HTTP/2 233ms + independent SNI proxies 46.183.16.7/185.236.10.57 + TLS OK on all 4 targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["178.18.158.197"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["178.18.158.197"],
+        "excluded": [],
+        "tls": "CN=sync.bezmezhau.com, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "Официальный РФ-узел Bezmezhau (178.18.158.197). 2026-12-01 прошёл DoH + SNI-прокси (46.183.16.7 / 185.236.10.57) + TLS OK на всех 4 доменах Antigravity/Gemini с отдельными от dns.bezmezhau.com выходными IP.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Bezmezhau RF regional endpoint (bezmezhau.com)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://bezmezhau.com/en/setup",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://sync.bezmezhau.com/dns-query as dedicated Russia-region DoH endpoint for Bezmezhau DNS.",
+            "endpoint": "https://sync.bezmezhau.com/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Shares operator with dns.bezmezhau.com (separate server and proxy IP pool).",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "d.webshiftvpn.ru", "slot": "P17", "aliases": ["webshift"],
+      "template": "https://d.webshiftvpn.ru/dns-query",
+      "servers": ["31.31.207.68"],
+      "reserve": true,
+      "origin": "added 2026-12-01 (WebShift Smart DNS; 31.31.207.68 passed DoH HTTP/2 112ms + SNI proxy 31.31.207.68 + TLS OK on all 4 Antigravity/Gemini targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["31.31.207.68"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["31.31.207.68"],
+        "excluded": [],
+        "tls": "CN=d.webshiftvpn.ru, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "WebShift Smart DNS (d.webshiftvpn.ru, 31.31.207.68): 2026-12-01 прошёл DoH (112 мс) + SNI-прокси + TLS OK на всех 4 доменах Antigravity/Gemini. Выходной IP 31.31.207.68 пересекается с прокси-пулом DNS-AI.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "WebShift DNS (webshiftvpn.ru)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://webshiftvpn.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://d.webshiftvpn.ru/dns-query Smart DNS endpoint for Gemini/ChatGPT/AI access in RF.",
+            "endpoint": "https://d.webshiftvpn.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Answer proxy IP 31.31.207.68 overlaps with dns-ai.ru relay infrastructure.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.magicdns.ru", "slot": "P11", "aliases": ["magicdns"],
+      "template": "https://dns.magicdns.ru/dns-query",
+      "servers": ["109.120.187.249", "217.144.190.216"],
+      "reserve": true,
+      "origin": "catalog candidate 2026-11-26; re-checked 2026-12-01 (both 109.120.187.249 and 217.144.190.216 passed DoH HTTP/2 138-169ms + SNI proxy + TLS OK on all 4 targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["109.120.187.249", "217.144.190.216"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["109.120.187.249", "217.144.190.216"],
+        "excluded": [],
+        "tls": "CN=dns.magicdns.ru, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "MagicDNS (109.120.187.249, 217.144.190.216): 2026-12-01 оба адреса прошли DoH + SNI-прокси + TLS OK на всех 4 доменах Antigravity/Gemini. Общий оператор с dns.dagami.ru.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "MagicDNS (shares operator_group dagami_shared with dns.dagami.ru)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://magicdns.ru/",
+            "retrievedOn": "2026-11-26",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.magicdns.ru/dns-query DoH endpoint; same operator group as dns.dagami.ru.",
+            "endpoint": "https://dns.magicdns.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Operator DoH documentation review (dagami.ru)"
+        ],
+        "limits": [
+          "Shares operator with dns.dagami.ru and is not independent provider redundancy.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "ad.dagami.ru", "slot": "P18", "aliases": ["dagami-ad"],
+      "template": "https://ad.dagami.ru/dns-query",
+      "servers": ["48.102.213.179"],
+      "reserve": true,
+      "origin": "added 2026-12-01 (ad-filtering Dagami mirror; 48.102.213.179 passed DoH HTTP/2 258ms + SNI proxy 179.254.186.80 + TLS OK on all 4 targets)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["48.102.213.179"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["48.102.213.179"],
+        "excluded": [],
+        "tls": "CN=ad.dagami.ru, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "Ad-фильтрующий узел Dagami (48.102.213.179, отдельный сертификат CN=ad.dagami.ru): 2026-12-01 прошёл DoH + SNI-прокси (179.254.186.80) + TLS OK на всех 4 доменах Antigravity/Gemini.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Dagami DNS ad-blocking endpoint (operator_group dagami_shared)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.dagami.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://ad.dagami.ru/dns-query ad-blocking Smart DNS DoH endpoint.",
+            "endpoint": "https://ad.dagami.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Shares server IP 48.102.213.179 and operator with dns.dagami.ru; separate DoH hostname/filtering policy.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.commonnet.work", "slot": "P19", "aliases": ["commonnet"],
+      "template": "https://dns.commonnet.work/dns-query",
+      "servers": ["80.85.156.84", "80.85.155.164"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "added 2026-12-01 (CommonDNS/Astracat ecosystem; 80.85.156.84 and 80.85.155.164 passed DoH + SNI proxy 217.60.179.6 + TLS OK for gemini.google.com and generativelanguage.googleapis.com; direct Google IP for daily-cloudcode-pa)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["80.85.156.84", "80.85.155.164"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-01",
+        "pinned": ["80.85.156.84", "80.85.155.164"],
+        "excluded": [],
+        "tls": "CN=dns.commonnet.work, h2, TLS_OK_HTTP_404",
+        "replaced": []
+      },
+      "note": "CommonDNS / Astracat (80.85.156.84, 80.85.155.164): 2026-12-01 проксирует gemini.google.com и generativelanguage.googleapis.com через 217.60.179.6 (TLS OK), но для daily-cloudcode-pa.googleapis.com отдаёт прямой IP Google. Подходит в первую очередь для Gemini.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "CommonDNS / Astracat ecosystem",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://github.com/ASTRACAT-Team/AstraDNS",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.commonnet.work/dns-query encrypted DNS endpoint.",
+            "endpoint": "https://dns.commonnet.work/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Partial AI coverage observed on 2026-12-01: proxies Gemini/generativelanguage via 217.60.179.6, returns direct Google IP for daily-cloudcode-pa.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "doh.dagami.ru", "slot": "P20", "aliases": ["dagami-doh"],
+      "template": "https://doh.dagami.ru/dns-query",
+      "servers": ["31.76.52.235"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "added 2026-12-01 (standard port 443 Dagami mirror; bootstrap 31.76.52.235 verified; TLS EOF on probe host)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["31.76.52.235"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01 (TLS EOF on probe host)",
+        "pinned": ["31.76.52.235"],
+        "excluded": [],
+        "tls": "unverified from probe host on 2026-12-01",
+        "replaced": []
+      },
+      "note": "Резервное зеркало Dagami на стандартном порту 443 (31.76.52.235). В проверочной среде 2026-12-01 зафиксирован обрыв TLS; требуется локальный замер.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Dagami DNS standard-port mirror (operator_group dagami_shared)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.dagami.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://doh.dagami.ru/dns-query DoH mirror.",
+            "endpoint": "https://doh.dagami.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Probe host observed TLS EOF on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "geohide.ru", "slot": "P4", "aliases": ["geohide"],
+      "template": "https://geohide.ru/dns-query",
+      "servers": ["5.175.161.3", "5.175.161.40", "37.221.93.128", "37.221.93.141"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "re-admitted to reserve pool 2026-12-01 with refreshed bootstrap IPs (probe host observed timeout/EOF, likely ISP filtering)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["5.175.161.3", "5.175.161.40", "37.221.93.128", "37.221.93.141", "31.25.239.132", "45.13.237.213", "143.20.64.192"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01",
+        "pinned": ["5.175.161.3", "5.175.161.40", "37.221.93.128", "37.221.93.141"],
+        "excluded": ["31.25.239.132", "45.13.237.213", "143.20.64.192"],
+        "tls": "CN=geohide.ru",
+        "replaced": []
+      },
+      "note": "Базовый DoH-адрес GeoHide (geohide.ru) в резервном пуле с обновлёнными адресами (2026-12-01). В проверочной среде зафиксированы таймауты; используйте после локального замера «Работает».",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "GeoHide (base DoH endpoint)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://geohide.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes base https://geohide.ru/dns-query Smart DNS endpoint.",
+            "endpoint": "https://geohide.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Bundled catalog review (2026-11)"
+        ],
+        "limits": [
+          "Probe host observed timeout/EOF on 2026-12-01; shares IP pool with eu.geohide.ru and dns.geohide.ru.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.geohide.ru", "slot": "P21", "aliases": ["geohide-dns"],
+      "template": "https://dns.geohide.ru/dns-query",
+      "servers": ["31.25.239.132", "45.13.237.213", "143.20.64.192", "37.221.93.128"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "added to reserve pool 2026-12-01 (documented GeoHide DoH hostname; live DNS resolves to 7-IP GeoHide pool; probe host observed timeout/EOF)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["31.25.239.132", "45.13.237.213", "143.20.64.192", "37.221.93.128", "37.221.93.141", "5.175.161.3", "5.175.161.40"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01",
+        "pinned": ["31.25.239.132", "45.13.237.213", "143.20.64.192", "37.221.93.128"],
+        "excluded": ["37.221.93.141", "5.175.161.3", "5.175.161.40"],
+        "tls": "CN=geohide.ru",
+        "replaced": ["37.230.192.51", "193.233.112.68", "159.194.200.33", "193.233.112.88", "193.233.112.67"]
+      },
+      "note": "Резервный адрес dns.geohide.ru с обновлёнными IP (2026-12-01; старые RU IP 193.233.112.* больше не в DNS). В проверочной среде зафиксированы таймауты; требуется локальный замер.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "GeoHide (dns.geohide.ru DoH endpoint)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://geohide.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.geohide.ru/dns-query endpoint across GeoHide infrastructure.",
+            "endpoint": "https://dns.geohide.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Probe host observed timeout/EOF on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "us.geohide.ru", "slot": "P22", "aliases": ["geohide-us"],
+      "template": "https://us.geohide.ru/dns-query",
+      "servers": ["192.255.159.240", "192.255.159.241", "192.3.233.253", "107.175.76.134"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "added to reserve pool 2026-12-01 (documented GeoHide US regional node; 4 independent US IPv4 addresses verified via sys/CF/Google DNS; timeout on probe host)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["192.255.159.240", "192.255.159.241", "192.3.233.253", "107.175.76.134"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01",
+        "pinned": ["192.255.159.240", "192.255.159.241", "192.3.233.253", "107.175.76.134"],
+        "excluded": [],
+        "tls": "CN=geohide.ru",
+        "replaced": []
+      },
+      "note": "Американский региональный узел GeoHide (4 независимых US IP: 192.255.159.240/241, 192.3.233.253, 107.175.76.134). В проверочной среде 2026-12-01 зафиксированы таймауты; может быть доступен у других провайдеров.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "GeoHide (US regional endpoint)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "PATH_ONLY",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://geohide.ru/",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Describes US regional DNS/proxy exit nodes using /dns-query.",
+            "endpoint": null,
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Probe host observed timeout on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.wlrus.cfd", "slot": "P12", "aliases": ["wlrus"],
+      "template": "https://dns.wlrus.cfd/dns-query",
+      "servers": ["95.85.240.254", "138.124.254.134"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "catalog candidate 2026-11-26; re-checked 2026-12-01 (published IPv4 pair verified via DNS; probe host saw timeout)",
+      "note": "WLRus Smart DNS (95.85.240.254, 138.124.254.134): в проверочной среде 2026-12-01 оба адреса дали таймаут, требуется локальный замер в вашей сети.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "WLRus DNS (community-reported operator endpoint)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.wlrus.cfd/",
+            "retrievedOn": "2026-11-26",
+            "sourceDate": "2026-11-17",
+            "sourceDateKind": "UPDATED",
+            "method": "DOC_ONLY",
+            "claim": "Community reports and endpoint docs list https://dns.wlrus.cfd/dns-query with IPv4 95.85.240.254 and 138.124.254.134.",
+            "endpoint": "https://dns.wlrus.cfd/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [
+          "Operator DoH documentation review (wlrus.site)"
+        ],
+        "limits": [
+          "Probe host observed timeout on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.astracat.ru", "slot": "P23", "aliases": ["astracat"],
+      "template": "https://dns.astracat.ru/dns-query",
+      "servers": ["135.106.217.200"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "added to reserve pool 2026-12-01 (Astracat Smart DNS port 443; bootstrap 135.106.217.200 verified via DNS; TLS EOF on probe host)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["135.106.217.200"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01 (TLS EOF on probe host)",
+        "pinned": ["135.106.217.200"],
+        "excluded": [],
+        "tls": "unverified from probe host on 2026-12-01",
+        "replaced": []
+      },
+      "note": "Astracat Smart DNS (135.106.217.200, порт 443): в проверочной среде 2026-12-01 зафиксирован обрыв TLS; требуется локальный замер в вашей сети.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Astracat DNS (AstraDNS / BalanceDNS)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://github.com/ASTRACAT-Team/AstraDNS",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.astracat.ru/dns-query Smart DNS DoH endpoint.",
+            "endpoint": "https://dns.astracat.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Probe host observed TLS EOF on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.astracat.network", "slot": "P24", "aliases": ["astracat-net"],
+      "template": "https://dns.astracat.network/dns-query",
+      "servers": ["135.106.197.22", "135.106.217.200"],
+      "reserve": true,
+      "experimental": true,
+      "origin": "added to reserve pool 2026-12-01 (Astracat multi-node mirror with secondary IP 135.106.197.22; probe host saw timeout/EOF)",
+      "bootstrap": {
+        "date": "2026-12-01",
+        "resolved": ["135.106.197.22", "135.106.217.200"],
+        "crossCheck": "system resolver + Cloudflare/Google DoH 2026-12-01 (timeout/EOF on probe host)",
+        "pinned": ["135.106.197.22", "135.106.217.200"],
+        "excluded": [],
+        "tls": "unverified from probe host on 2026-12-01",
+        "replaced": []
+      },
+      "note": "Многоузловое зеркало Astracat (135.106.197.22, 135.106.217.200). В проверочной среде 2026-12-01 зафиксированы таймаут/обрыв TLS; требуется локальный замер.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Astracat Network DNS mirror (AstraDNS)",
+        "reviewedOn": "2026-12-01",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://github.com/ASTRACAT-Team/AstraDNS",
+            "retrievedOn": "2026-12-01",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Publishes https://dns.astracat.network/dns-query multi-node DoH mirror.",
+            "endpoint": "https://dns.astracat.network/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Probe host observed timeout/EOF on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    }
+  ],
+  "retired": [
+    { "id": "xbox-dns.ru", "slot": "P2", "aliases": [], "date": "2026-10-26", "reason": "Removed from the built-in catalog. Re-checked 2026-12-01: returns 0.0.0.0 sinkhole for gemini.google.com/generativelanguage.googleapis.com/geminiweb-pa and direct Google IP for daily-cloudcode-pa." },
+    { "id": "dns.comss.one", "slot": "P3", "aliases": ["comss"], "date": "2026-11-26", "reason": "Quarantined/retired (re-confirmed 2026-12-01): DoH responds in 53ms, but returns direct Google AS15169 IPs (172.217.*/142.251.*/74.125.*) for all 4 Antigravity/Gemini domains — free AI SNI-proxy routing is discontinued." }
+  ],
+  "pending": [
+    {
+      "id": "router.comss.one",
+      "template": "https://router.comss.one/dns-query",
+      "resolved": ["45.8.146.108", "91.107.124.176"],
+      "reason": "Not added (checked 2026-12-01): DoH answers, but returns direct Google AS15169 IPs for all 4 Antigravity/Gemini domains (same as dns.comss.one)."
+    },
+    {
+      "id": "dns.geohide.ru:444",
+      "template": "https://dns.geohide.ru:444/dns-query",
+      "resolved": ["5.175.161.3", "5.175.161.40", "31.25.239.132", "143.20.64.192"],
+      "reason": "Not added: alt-port 444 variant on same GeoHide IP pool; timed out on 2026-12-01."
+    },
+    {
+      "id": "dns.webshiftvpn.ru",
+      "template": "https://dns.webshiftvpn.ru/dns-query",
+      "resolved": ["79.174.90.44"],
+      "reason": "Not added (checked 2026-12-01): returns HTTP 405 (web endpoint, not DoH); official WebShift DoH endpoint is d.webshiftvpn.ru."
+    },
+    {
+      "id": "api.magicdns.ru",
+      "template": "https://api.magicdns.ru/dns-query",
+      "resolved": [],
+      "reason": "Not added (checked 2026-12-01): NXDOMAIN; use dns.magicdns.ru."
+    },
+    {
+      "id": "dns.bezmezhau.ru",
+      "template": "https://dns.bezmezhau.ru/dns-query",
+      "resolved": [],
+      "reason": "Legacy address of Bezmezhau (not dns.bezmezhau.com). Did not resolve."
+    },
+    {
+      "id": "dns.mafioznik.xyz",
+      "template": "https://dns.mafioznik.xyz/dns-query",
+      "resolved": ["103.27.157.38"],
+      "reason": "Not added. DoH for Google domains fails."
+    },
+    {
+      "id": "free.shecan.ir",
+      "template": "https://free.shecan.ir/dns-query",
+      "resolved": ["185.51.200.2", "178.22.122.100"],
+      "reason": "Not added. Expired server certificate and regional risk."
+    }
+  ]
+}
