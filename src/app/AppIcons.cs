@@ -33,7 +33,10 @@ namespace AntigravityGeminiDns {
       if(File.Exists(c))return c;
     }else if(slot==1) {
      foreach(var c in ClaudeGuard.DiscoverClaudeExecutables())
-      if(c.IndexOf("AnthropicClaude",StringComparison.OrdinalIgnoreCase)>=0||c.IndexOf("Claude.exe",StringComparison.OrdinalIgnoreCase)>=0)return c;
+      if(c.IndexOf("AnthropicClaude",StringComparison.OrdinalIgnoreCase)>=0
+       ||c.IndexOf("claude-desktop",StringComparison.OrdinalIgnoreCase)>=0
+       ||c.IndexOf(@"\Programs\Claude\",StringComparison.OrdinalIgnoreCase)>=0
+       ||c.IndexOf(@"\WindowsApps\Claude_",StringComparison.OrdinalIgnoreCase)>=0)return c;
     }else if(slot==2&&env!=null) {
      var list=BrowserCatalog.Detect(env);
      var sel=selectedBrowsers?.ToArray()??Array.Empty<string>();

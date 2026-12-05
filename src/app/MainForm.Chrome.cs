@@ -51,7 +51,11 @@ namespace AntigravityGeminiDns {
    windowVersion.TextAlign=ContentAlignment.MiddleLeft;windowVersion.BackColor=Theme.Bg;windowVersion.UseMnemonic=false;windowBar.Controls.Add(windowVersion);
    topSearchBox.BackColor=Theme.Field;topSearchBox.ForeColor=Theme.Text;topSearchBox.BorderStyle=BorderStyle.FixedSingle;topSearchBox.Font=Theme.F(8.5f);
    topSearchBox.PlaceholderText=L.En?"Search apps or paste .exe path…":"Поиск или путь к .exe…";
+   topSearchBox.AutoCompleteMode=AutoCompleteMode.SuggestAppend;
+   topSearchBox.AutoCompleteSource=AutoCompleteSource.CustomSource;
+   RefreshSearchSuggestions();
    topSearchBox.TextChanged+=(_,__)=>OnTopSearchChanged();
+   topSearchBox.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;OnTopSearchSubmit();}};
    windowBar.Controls.Add(topSearchBox);
    Btn(windowBar,topDetectBtn,L.En?"Auto-detect":"Найти",new Rectangle(0,0,84,26),Theme.Raised,()=>AutoDetectAppsFromUi());
    Btn(windowBar,topAddAppBtn,L.En?"+ Add App":"+ Добавить",new Rectangle(0,0,88,26),Theme.Accent,()=>AddCustomAppFromUi());

@@ -477,7 +477,7 @@ namespace AntigravityGeminiDns {
      if(appDetailIndex==0){
       foreach(var c in new[]{Path.Combine(localApp,@"Programs\Antigravity\Antigravity.exe"),Path.Combine(localApp,@"Programs\Antigravity IDE\Antigravity IDE.exe")}){if(File.Exists(c)){exe=c;break;}}
      }else if(appDetailIndex==1){
-      foreach(var c in ClaudeGuard.DiscoverClaudeExecutables()){if(c.IndexOf("AnthropicClaude",StringComparison.OrdinalIgnoreCase)>=0||c.IndexOf("Claude.exe",StringComparison.OrdinalIgnoreCase)>=0){exe=c;break;}}
+      exe=AppIcons.FindBuiltInExe(1,null,null);
      }else if(appDetailIndex==2){
       var b=BrowserCatalog.Detect(browserUi.Environment).FirstOrDefault(x=>settings.GetSelectedBrowsers().Contains(x.Id,StringComparer.OrdinalIgnoreCase))??BrowserCatalog.Detect(browserUi.Environment).FirstOrDefault();
       exe=b?.Exe;
@@ -494,7 +494,22 @@ namespace AntigravityGeminiDns {
    }catch(Exception ex){MessageBox.Show(this,ex.Message,Text);}
   }
 
+  void RefreshSearchSuggestions(){
+   if(topSearchBox==null||topSearchBox.IsDisposed)return;
+   var src=new AutoCompleteStringCollection();
+   foreach(var s in new[]{"Antigravity","Claude CLI","Claude Desktop",BrowserSummaryShort(),"Discord","Cursor","Windsurf","VS Code"})src.Add(s);
+   foreach(var a in settings.CustomApps)if(!string.IsNullOrWhiteSpace(a.Name))src.Add(a.Name);
+   topSearchBox.AutoCompleteCustomSource=src;
+  }
+
   void OnTopSearchChanged(){
+   string q=(topSearchBox?.Text??"").Trim();
+   if(exitLagHomeActive&&elCards.Count>0){
+    foreach(var c in elCards)c.Visible=string.IsNullOrEmpty(q)||c.Title.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0;
+   }
+  }
+
+  void OnTopSearchSubmit(){
    string q=(topSearchBox?.Text??"").Trim();
    if(string.IsNullOrEmpty(q))return;
    if(File.Exists(q)&&q.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)){
