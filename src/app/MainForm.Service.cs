@@ -264,7 +264,11 @@ namespace AntigravityGeminiDns {
    if(profileCaption!=null)profileCaption.Visible=false;
    scopeCaption.SetBounds(R(14),R(lay.ScopeCapY)+scroll,Math.Max(1,available-R(28)),R(CapH));
    scopeSel.SetBounds(R(14),R(lay.ScopeY)+scroll,Math.Max(1,available-R(28)),R(ScopeH));
-   profileSelect.SetBounds(R(14),R(lay.ProfileY)+scroll,Math.Max(1,available-R(28)),R(lay.ProfileH));
+   int customH=customAppsBar!=null&&customAppsBar.Visible?R(34):0;
+   if(customAppsBar!=null&&customAppsBar.Visible)customAppsBar.SetBounds(R(14),R(lay.ScopeY+ScopeH+4)+scroll,Math.Max(1,available-R(28)),customH);
+   int profTop=R(lay.ProfileY)+customH+(customH>0?R(4):0)+scroll;
+   profileSelect.SetBounds(R(14),profTop,Math.Max(1,available-R(28)),R(lay.ProfileH));
+   if(customH>0)page.AutoScrollMinSize=new Size(0,profTop-scroll+R(lay.ProfileH+10));
    profileTelemetry.SetBounds(R(14),R(CardHeaderH+8),Math.Max(1,profileSelect.Width-R(28)),Math.Max(1,profileSelect.Height-R(CardHeaderH+16)));
    if(detailsLink!=null){
     int linkH=R(SecondH);
@@ -372,22 +376,21 @@ namespace AntigravityGeminiDns {
   void FitServiceViewport(){
    if(!IsHandleCreated||nav==null||!GetClientRect(Handle,out var rect))return;
    float scale=LayoutScale;int R(int value)=>(int)Math.Round(value*scale);
-   int contentWidth=R(W);int left=Math.Max(0,(rect.Right-contentWidth)/2);
-   nav.SetBounds(0,nav.Top,rect.Right,R(NavH));
-   int bottom=Math.Max(100,rect.Bottom-nav.Height);
-   nav.Top=bottom;nav.BringToFront();LayoutChrome(scale,rect.Right);
+   int navW=R(NavW);
+   nav.SetBounds(0,0,navW,Math.Max(100,rect.Bottom));
+   nav.BringToFront();LayoutChrome(scale,rect.Right);
+   int areaW=Math.Max(R(320),rect.Right-navW);
+   int bottom=Math.Max(100,rect.Bottom);
    for(int i=0;i<pages.Length;i++){
     var page=pages[i];if(page==null)continue;
     page.AutoScroll=true;
     int top=R(ChromeH+(i==TabBridge?0:HeaderH));
-    int pageH=i==TabBridge?bottom-top:bottom-top-R(HeaderH);
-    page.SetBounds(left,top,Math.Min(rect.Right,contentWidth),Math.Max(80,pageH));
-    // Reserve the actual vertical scrollbar width so a tall secondary page
-    // never acquires a second, horizontal scrollbar at its right edge.
+    int pageH=bottom-top-(i==TabBridge?0:R(HeaderH));
+    page.SetBounds(navW,top,areaW,Math.Max(80,pageH));
     if(i!=TabBridge){
      void FitWidths(){
       int edge=page.ClientSize.Width-R(14);
-      foreach(Control child in page.Controls)if(pageDesignWidths.TryGetValue(child,out var width))child.Width=Math.Max(1,Math.Min(R(width),edge-child.Left));
+      foreach(Control child in page.Controls)if(pageDesignWidths.TryGetValue(child,out var width))child.Width=Math.Max(1,Math.Min(Math.Max(R(width),edge-child.Left),edge-child.Left));
      }
      if(i==TabSettings){
       LayoutSettings();
@@ -406,19 +409,21 @@ namespace AntigravityGeminiDns {
     }
     if(i==TabBridge)LayoutBridge();
    }
-   int overlayW=Math.Max(1,Math.Min(rect.Right,contentWidth)-R(28));
-   foreach(var overlay in new[]{detailsPanel,browserPanel})if(overlay!=null){
-    overlay.Left=left+R(14);overlay.Top=R(ChromeH+10);overlay.Width=overlayW;
+   int overlayW=Math.Max(1,areaW-R(28));
+   int overlayH=Math.Max(R(220),bottom-R(ChromeH+20));
+   foreach(var overlay in new[]{detailsPanel,browserPanel,appDetailPanel})if(overlay!=null){
+    overlay.Left=navW+R(14);overlay.Top=R(ChromeH+10);overlay.Width=overlayW;
     if(overlay!=detailsPanel){
      overlay.AutoScroll=true;
      overlay.AutoScrollMinSize=new Size(0,R(PageBottom-20));
-     overlay.Height=Math.Max(R(220),bottom-R(ChromeH+20));
+     overlay.Height=overlayH;
     }
    }
+   if(appDetailPanel!=null&&appDetailPanel.Visible)LayoutAppDetail();
    FitDiagnostic();
    FitLogs();
    if(detailsPanel!=null&&detailsBox!=null){
-    detailsPanel.Height=Math.Max(R(220),bottom-R(ChromeH+20));
+    detailsPanel.Height=overlayH;
     detailsClose.Bounds=new Rectangle(Math.Max(R(18),detailsPanel.Width-R(18)-R(92)),R(12),R(92),R(28));
     detailsTitle.Bounds=new Rectangle(R(18),R(12),Math.Max(1,detailsClose.Left-R(26)),R(26));
     detailsCopy.Bounds=new Rectangle(R(18),detailsPanel.Height-R(46),Math.Max(1,detailsPanel.Width-R(36)),R(34));

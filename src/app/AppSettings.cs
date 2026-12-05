@@ -46,6 +46,10 @@ namespace AntigravityGeminiDns {
   public bool GuardClaude=true;   // close Claude Desktop & CLI and enforce Firewall kill-switch when bridge is down
   public string LastUpdateCheckUtc="",LastUpdateLatestVersion="",LastUpdateReleaseUrl="";
   public string PatchAntigravityPath="",PatchIdePath="",PatchCliPath="",PatchClaudeCliPath="",PatchClaudeDesktopPath="";
+  public sealed class CustomAppEntry{public string Id="",Name="",ExePath="";public bool Enabled=true;}
+  public List<CustomAppEntry> CustomApps=new List<CustomAppEntry>();
+  public Dictionary<string,string> AppProfiles=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  public Dictionary<string,string> AppLaunchPaths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   public static string UserDataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppIdentity.StorageName);
   internal static string FilePath=>Path.Combine(UserDataDir,"settings.json");
   // a file that cannot be used (broken, wrong types, a newer version) gives the defaults; the file is kept as a dated copy and the reason is noted in LoadNote
