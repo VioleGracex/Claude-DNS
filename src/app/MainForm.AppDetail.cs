@@ -14,7 +14,7 @@ namespace AntigravityGeminiDns {
   Label appDetailTitle,appDetailBadge,appDetailSub,appDetailDiscordResult,appDetailProfileCap;
   readonly PillSelect appDetailProfileSelect=new PillSelect();
   readonly PillButton appDetailBack=new PillButton(),appDetailReset=new PillButton(),appDetailApply=new PillButton(),appDetailLaunch=new PillButton(),appDetailTestAllBtn=new PillButton();
-  readonly PillButton appDetailPatchBtn=new PillButton(),appDetailDryBtn=new PillButton(),appDetailRestoreBtn=new PillButton(),appDetailOpenPatcher=new PillButton(),appDetailTestDiscord=new PillButton(),appDetailAdjustPath=new PillButton(),appDetailResetPath=new PillButton();
+  readonly PillButton appDetailPatchBtn=new PillButton(),appDetailDryBtn=new PillButton(),appDetailRestoreBtn=new PillButton(),appDetailOpenPatcher=new PillButton(),appDetailTestDiscord=new PillButton(),appDetailAutoDetectPath=new PillButton(),appDetailAdjustPath=new PillButton(),appDetailResetPath=new PillButton();
   readonly RouteDiagramCanvas appRouteDiagram=new RouteDiagramCanvas();
   int appDetailIndex=-1;
   AppSettings.CustomAppEntry activeCustomApp;
@@ -120,7 +120,8 @@ namespace AntigravityGeminiDns {
    BtnAsync(appDetailActionCard,appDetailDryBtn,L.T("Анализ"),new Rectangle(162,74,96,32),Theme.Raised,async()=>{await DryRunFromDetailAsync();});
    BtnAsync(appDetailActionCard,appDetailRestoreBtn,L.T("Восстановить оригинал"),new Rectangle(266,74,146,32),Theme.Raised,async()=>{await RestoreFromDetailAsync();});
    Btn(appDetailActionCard,appDetailOpenPatcher,L.En?"Open Patcher":"Открыть патчер",new Rectangle(420,74,120,32),Theme.Raised,()=>{if(appDetailIndex==2){CloseAppDetail();ShowBrowserPanel(false);}else{CloseAppDetail();nav.Selected=TabPatch;}});
-   Btn(appDetailActionCard,appDetailAdjustPath,L.En?"Adjust Path":"Указать путь",new Rectangle(14,114,120,32),Theme.Raised,AdjustAppDetailPath);
+   Btn(appDetailActionCard,appDetailAutoDetectPath,L.En?"Auto-detect Path":"Найти путь",new Rectangle(14,114,132,32),Theme.Raised,AutoDetectAppDetailPath);
+   Btn(appDetailActionCard,appDetailAdjustPath,L.En?"Adjust Path":"Указать путь",new Rectangle(154,114,120,32),Theme.Raised,AdjustAppDetailPath);
    Btn(appDetailActionCard,appDetailResetPath,L.En?"Reset Path":"Сбросить путь",new Rectangle(142,114,110,32),Theme.Raised,ResetAppDetailPath);
    BtnAsync(appDetailActionCard,appDetailTestDiscord,L.En?"Test Discord":"Проверить Discord",new Rectangle(14,74,150,32),Theme.Accent,async()=>{await TestDiscordFromDetailAsync();});
    appDetailPatchBtn.ForeColor=Theme.ActionOn;appDetailTestDiscord.ForeColor=Theme.ActionOn;
@@ -162,7 +163,7 @@ namespace AntigravityGeminiDns {
    appDetailSub.SetBounds(R(14),R(12),innerW,R(46));
 
    int bx=R(14),by=R(64),rowH=R(32),gap=R(8);
-   foreach(var b in new[]{appDetailPatchBtn,appDetailDryBtn,appDetailRestoreBtn,appDetailOpenPatcher,appDetailTestDiscord,appDetailAdjustPath,appDetailResetPath}){
+   foreach(var b in new[]{appDetailPatchBtn,appDetailDryBtn,appDetailRestoreBtn,appDetailOpenPatcher,appDetailTestDiscord,appDetailAutoDetectPath,appDetailAdjustPath,appDetailResetPath}){
     if(!b.Visible)continue;
     int bw=Math.Max(R(96),b.PreferredWidth()+R(12));
     if(bx+bw>cardW-R(14)&&bx>R(14)){bx=R(14);by+=rowH+gap;}
@@ -318,6 +319,7 @@ namespace AntigravityGeminiDns {
    appDetailOpenPatcher.Visible=showPatchButtons||idx==2;
    appDetailOpenPatcher.Text=idx==2?(L.En?"Select Browsers":"Выбрать браузеры"):(L.En?"Open Patcher":"Открыть патчер");
    appDetailTestDiscord.Visible=idx==3;
+   appDetailAutoDetectPath.Visible=true;
    appDetailAdjustPath.Visible=true;
    appDetailResetPath.Visible=settings.AppLaunchPaths.ContainsKey(AppKeyForDetail());
    appDetailResetPath.Text=L.En?"Reset Path":"Сбросить путь";
@@ -396,6 +398,20 @@ namespace AntigravityGeminiDns {
     if(Program.Discord){SetScope(ScopeNow&~BridgeScope.Discord);if(isActive)await Mutate("enable");}
     RefreshAppDetail();
    }
+  }
+
+  void AutoDetectAppDetailPath(){
+   string found=activeCustomApp!=null
+    ?AppIcons.FindBuiltInExe(-1,null,browserUi?.Environment)
+    :AppIcons.FindBuiltInExe(appDetailIndex,settings.GetSelectedBrowsers(),browserUi?.Environment);
+   if(string.IsNullOrWhiteSpace(found)||!File.Exists(found)){
+    MessageBox.Show(this,L.En?"Could not auto-detect executable. Click 'Adjust Path' to browse manually.":"Не удалось найти файл автоматически. Нажмите «Указать путь».",Text);
+    return;
+   }
+   if(activeCustomApp!=null){activeCustomApp.ExePath=found;SaveSettings();}
+   else{settings.AppLaunchPaths[AppKeyForDetail()]=found;SaveSettings();}
+   RebuildExitLagCards();
+   RefreshAppDetail();
   }
 
   void AdjustAppDetailPath(){
