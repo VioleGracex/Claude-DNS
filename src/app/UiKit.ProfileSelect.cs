@@ -403,7 +403,8 @@ namespace AntigravityGeminiDns {
 
    void FitPopupBounds(){
     if(m.IsDisposed||list==null||list.IsDisposed)return;
-    var view=Parent?.RectangleToScreen(Parent.ClientRectangle)??Screen.FromControl(this).WorkingArea;
+    var hostCtrl=FindForm()??Parent;
+    var view=hostCtrl?.RectangleToScreen(hostCtrl.ClientRectangle)??Screen.FromControl(this).WorkingArea;
     var own=RectangleToScreen(ClientRectangle);
     int gap=(int)Math.Round(4*k);
     int desiredH=list.DesiredHeight()+4;
@@ -430,7 +431,8 @@ namespace AntigravityGeminiDns {
     ()=>m.Close()
    );
 
-   var viewport=Parent?.RectangleToScreen(Parent.ClientRectangle)??Screen.FromControl(this).WorkingArea;
+   var hostVp=FindForm()??Parent;
+   var viewport=hostVp?.RectangleToScreen(hostVp.ClientRectangle)??Screen.FromControl(this).WorkingArea;
    var ownRect=RectangleToScreen(ClientRectangle);
    int gapPx=(int)Math.Round(4*k);
    var initialPopup=PopupBounds(viewport,ownRect,Width,list.DesiredHeight()+4,gapPx);
@@ -444,7 +446,8 @@ namespace AntigravityGeminiDns {
 
    m.MouseWheel+=(s,a)=>{if(list!=null&&!list.IsDisposed)list.HandleWheelDelta(a.Delta);};
    m.Opened+=(s,a)=>{
-    var view=Parent?.RectangleToScreen(Parent.ClientRectangle)??Screen.FromControl(this).WorkingArea;
+    var hostCtrl=FindForm()??Parent;
+    var view=hostCtrl?.RectangleToScreen(hostCtrl.ClientRectangle)??Screen.FromControl(this).WorkingArea;
     if(m.Width>view.Width||m.Height>view.Height){
      m.MaximumSize=new Size(Math.Min(m.Width,view.Width),Math.Min(m.Height,view.Height));
      m.Size=m.MaximumSize;

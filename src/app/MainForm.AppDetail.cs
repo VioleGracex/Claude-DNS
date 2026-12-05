@@ -13,7 +13,7 @@ namespace AntigravityGeminiDns {
   RoundPanel appDetailPanel,appDetailProfileCard,appDetailRouteCard,appDetailActionCard;
   Label appDetailTitle,appDetailBadge,appDetailSub,appDetailDiscordResult,appDetailProfileCap;
   readonly PillSelect appDetailProfileSelect=new PillSelect();
-  readonly PillButton appDetailBack=new PillButton(),appDetailReset=new PillButton(),appDetailApply=new PillButton(),appDetailLaunch=new PillButton();
+  readonly PillButton appDetailBack=new PillButton(),appDetailReset=new PillButton(),appDetailApply=new PillButton(),appDetailLaunch=new PillButton(),appDetailTestAllBtn=new PillButton();
   readonly PillButton appDetailPatchBtn=new PillButton(),appDetailDryBtn=new PillButton(),appDetailRestoreBtn=new PillButton(),appDetailOpenPatcher=new PillButton(),appDetailTestDiscord=new PillButton(),appDetailAdjustPath=new PillButton(),appDetailResetPath=new PillButton();
   readonly RouteDiagramCanvas appRouteDiagram=new RouteDiagramCanvas();
   int appDetailIndex=-1;
@@ -95,9 +95,14 @@ namespace AntigravityGeminiDns {
    appDetailProfileCap=MakeLabel(L.En?"DNS Profile":"DNS-профиль",Theme.Muted,Theme.FontSupport(),new Rectangle(14,15,96,20));
    appDetailProfileCard.Controls.Add(appDetailProfileCap);
    appDetailProfileSelect.Font=Theme.FontBody();
-   appDetailProfileSelect.Bounds=new Rectangle(116,8,Math.Max(180,pw-158),34);
+   appDetailProfileSelect.Bounds=new Rectangle(116,8,Math.Max(180,pw-278),34);
+   appDetailProfileSelect.Detail=AppDetailPingDetail;
+   appDetailProfileSelect.IsReserve=i=>i>0&&i-1<profiles.Count&&profiles[i-1].Reserve;
+   appDetailProfileSelect.DropDownOpening+=(_,__)=>{_=MeasureProfilesAsync(false);};
+   appDetailProfileSelect.ReserveExpandedChanged+=(_,__)=>{_=MeasureProfilesAsync(false);};
    appDetailProfileSelect.SelectedIndexChanged+=(_,__)=>OnAppDetailProfileChanged();
    appDetailProfileCard.Controls.Add(appDetailProfileSelect);
+   BtnAsync(appDetailProfileCard,appDetailTestAllBtn,L.En?"Test All":"Проверить все",new Rectangle(pw-152,9,110,32),Theme.Raised,async()=>{_=MeasureProfilesAsync(true);nav.Selected=TabBench;await Task.CompletedTask;});
 
    appDetailRouteCard=new RoundPanel{Fill=Theme.Field,Border=Theme.Divider,Radius=Theme.RadiusCtrl,Bounds=new Rectangle(14,116,pw-28,138)};
    appDetailPanel.Controls.Add(appDetailRouteCard);
@@ -144,7 +149,9 @@ namespace AntigravityGeminiDns {
    int cardW=Math.Max(R(260),pw-R(28));
    appDetailProfileCard.SetBounds(R(14),R(56),cardW,R(50));
    appDetailProfileCap.SetBounds(R(14),R(15),R(96),R(20));
-   appDetailProfileSelect.SetBounds(R(116),R(8),Math.Max(R(140),cardW-R(130)),R(34));
+   int testW=R(112);
+   appDetailTestAllBtn.SetBounds(cardW-testW-R(12),R(9),testW,R(32));
+   appDetailProfileSelect.SetBounds(R(116),R(8),Math.Max(R(140),cardW-R(136)-testW),R(34));
 
    appDetailRouteCard.SetBounds(R(14),R(114),cardW,R(138));
    appRouteDiagram.SetBounds(R(14),R(28),Math.Max(R(200),cardW-R(28)),R(98));
@@ -166,6 +173,10 @@ namespace AntigravityGeminiDns {
    appDetailDiscordResult.SetBounds(R(14),resY,innerW,Math.Max(R(28),actH-resY-R(8)));
   }
 
+  (string text,Color dot) AppDetailPingDetail(int i){
+   if(i==0)return (L.En?"Auto":"Авто",Theme.Green);
+   return PingDetail(i-1);
+  }
   string AppKeyForDetail()=>activeCustomApp!=null?"custom:"+activeCustomApp.Id:appDetailIndex switch{0=>"antigravity",1=>"claude",2=>"browser",3=>"discord",_=>"antigravity"};
 
   void PopulateAppDetailProfiles(){
@@ -222,6 +233,7 @@ namespace AntigravityGeminiDns {
    if(browserPanel!=null)browserPanel.Visible=false;
    PopulateAppDetailProfiles();
    RefreshAppDetail();
+   _=MeasureProfilesAsync(false);
    appDetailPanel.Visible=true;appDetailPanel.BringToFront();
    FitServiceViewport();
    EnterOverlayFocus(appDetailBack);
@@ -235,6 +247,7 @@ namespace AntigravityGeminiDns {
    if(browserPanel!=null)browserPanel.Visible=false;
    PopulateAppDetailProfiles();
    RefreshAppDetail();
+   _=MeasureProfilesAsync(false);
    appDetailPanel.Visible=true;appDetailPanel.BringToFront();
    FitServiceViewport();
    EnterOverlayFocus(appDetailBack);
