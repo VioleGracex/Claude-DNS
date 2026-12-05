@@ -277,13 +277,27 @@ namespace AntigravityGeminiDns {
      }
     }
    }else{
-    if(!busy&&killSwitchActive){
+    if(!busy){
      try{
       var res=await Program.Elevate("killswitch-off",cancellationToken:lifeCts.Token);
       if(!IsDisposed&&res.Code==0){killSwitchActive=false;Log("Kill-Switch брандмауэра отключён.");}
      }catch{}
     }
    }
+   RefreshExitLagHome();
+   RefreshAppDetail();
+  }
+  internal async Task ToggleAnthropicBlockRuleAsync(){
+   if(busy||IsDisposed)return;
+   bool next=!(killSwitchActive||settings.GuardClaude);
+   guardUpdating=true;try{tgGuard.Checked=next;}finally{guardUpdating=false;}
+   settings.GuardClaude=next;Program.KillSwitchEnabled=next;SaveSettings();
+   if(!windowSession.Interactive)return;
+   try{
+    var res=await Program.Elevate(next?"killswitch-on":"killswitch-off",cancellationToken:lifeCts.Token);
+    if(!IsDisposed&&res.Code==0){killSwitchActive=next;Log(next?"Anthropic location-block rule added (Firewall + Guard).":"Anthropic location-block rule removed.");}
+   }catch{}
+   if(!IsDisposed){RefreshExitLagHome();RefreshAppDetail();}
   }
   partial void ConfirmPreviousCopyForTests(string path,ref bool? decision);
   bool ConfirmPreviousCopy(string path){

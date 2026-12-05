@@ -13,7 +13,7 @@ namespace AntigravityGeminiDns {
   Label elConnCap,elGoPatchLink,elBridgeTitle,elBridgeSub,elSessionCap,elSessionProf;
   Label[] elMetricVals=new Label[4],elMetricCaps=new Label[4];
   RoundPanel elLeftCard,elRightCard;
-  readonly PillButton elSessionTestBtn=new PillButton(),elEnvBannerBtn=new PillButton(),elReadyLaunchBtn=new PillButton();
+  readonly PillButton elSessionTestBtn=new PillButton(),elEnvBannerBtn=new PillButton(),elReadyLaunchBtn=new PillButton(),elKillSwitchBtn=new PillButton();
   readonly FlowLayoutPanel elGrid=new FlowLayoutPanel{AutoScroll=false,WrapContents=true,BackColor=Color.Transparent};
   readonly List<ExitLagAppCard> elCards=new List<ExitLagAppCard>();
   readonly ExitLagAddCard elAddCard=new ExitLagAddCard();
@@ -151,6 +151,8 @@ namespace AntigravityGeminiDns {
    elRightCard.Controls.Add(elReadySummary);
    Btn(elRightCard,elReadyLaunchBtn,L.En?"Open Antigravity":"Открыть Antigravity",new Rectangle(18,194,170,32),Theme.GreenSolid,()=>{appDetailIndex=0;activeCustomApp=null;LaunchSelectedDetailApp();});
    elReadyLaunchBtn.ForeColor=Theme.ActionOn;
+   BtnAsync(elRightCard,elKillSwitchBtn,"",new Rectangle(198,194,230,32),Theme.Raised,async()=>{await ToggleAnthropicBlockRuleAsync();});
+   elKillSwitchBtn.Font=Theme.F(8.3f,true);
 
    RebuildExitLagCards();
    RefreshExitLagHome();
@@ -254,6 +256,15 @@ namespace AntigravityGeminiDns {
      ?(L.En?"Safe to open: ":"Можно открывать: ")+SafeToOpenSummary()
      :(L.En?"Connect the bridge or toggle an app switch to route its DNS.":"Подключите мост или включите переключатель нужного приложения.");
    }
+   if(elKillSwitchBtn!=null){
+    bool ruleOn=killSwitchActive||settings.GuardClaude;
+    elKillSwitchBtn.Text=ruleOn
+     ?(L.En?"Anthropic Block: ON (Remove)":"Блок Anthropic: ВКЛ (Убрать)")
+     :(L.En?"Anthropic Block: OFF (Add)":"Блок Anthropic: ВЫКЛ (Добавить)");
+    elKillSwitchBtn.SetFill(ruleOn?Theme.AmberSolid:Theme.Raised);
+    elKillSwitchBtn.ForeColor=ruleOn?Theme.ActionOn:Theme.Text;
+    elKillSwitchBtn.Enabled=!busy;
+   }
    UpdateChromeMasterSwitch();
   }
 
@@ -301,7 +312,8 @@ namespace AntigravityGeminiDns {
     elMetricVals[i].SetBounds(R(18)+i*mw,R(96),mw-R(6),R(24));
    }
    elReadySummary.SetBounds(R(18),R(136),rw-R(36),R(48));
-   elReadyLaunchBtn.SetBounds(R(18),botH-R(46),R(170),R(32));
+   elReadyLaunchBtn.SetBounds(R(18),botH-R(46),R(164),R(32));
+   elKillSwitchBtn.SetBounds(R(190),botH-R(46),Math.Max(R(160),rw-R(208)),R(32));
    pg.AutoScrollMinSize=new Size(0,rowY+botH+R(14));
   }
  }
