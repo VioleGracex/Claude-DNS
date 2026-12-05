@@ -539,6 +539,7 @@ namespace AntigravityGeminiDns {
 
   readonly FlowLayoutPanel customAppsBar=new FlowLayoutPanel{AutoScroll=false,WrapContents=true,BackColor=Color.Transparent,Visible=false};
   void RebuildCustomAppButtons(){
+   RebuildExitLagCards();
    if(customAppsBar==null||pages[TabBridge]==null)return;
    if(!pages[TabBridge].Controls.Contains(customAppsBar))pages[TabBridge].Controls.Add(customAppsBar);
    customAppsBar.Controls.Clear();

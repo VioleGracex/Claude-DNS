@@ -16,7 +16,7 @@ namespace AntigravityGeminiDns {
   // Retired: the provider of a bridge that is still applied but is no longer in the catalog; shown so the field names the real provider, never connected again.
   sealed class ProfileItem{public string Name,Label,Template,Slot;public string SelectionId=>Custom?AppSettings.CustomProfileId:Name;public string[] Servers;public bool Custom=>false;public bool Experimental,Reserve,Retired;
    public ProfileSpec ToSpec()=>new ProfileSpec{Id=SelectionId,Slot=Slot,Template=Template,Servers=Servers,Custom=Custom,Experimental=Experimental,Reserve=Reserve};}
-  const int W=880,H=620,MinW=680,MinH=520,NavW=64,ChromeH=40,HeaderH=8,NavH=0,PageBottom=570;
+  const int W=1440,H=810,MinW=960,MinH=600,NavW=64,ChromeH=48,HeaderH=8,NavH=0,PageBottom=762;
   const int TabBridge=0,TabBench=1,TabPatch=2,TabSettings=3,TabInfo=4;
   const string Credit="@narechiyaprincess";
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr hwnd,string app,string ids);
@@ -138,7 +138,7 @@ namespace AntigravityGeminiDns {
    var av=typeof(Program).Assembly.GetName().Version;
    nav.Vertical=true;nav.VersionText="v"+(av!=null?av.Major+"."+av.Minor+"."+av.Build:"1.5.0");nav.Bounds=new Rectangle(0,0,NavW,H);Controls.Add(nav);BuildChrome();
    Resize+=(_,__)=>{if(IsHandleCreated&&!fixingWindow)FitServiceViewport();};
-   BuildProfiles();BuildMain(pages[TabBridge]);BuildBench(pages[TabBench]);BuildSettings(pages[TabSettings]);BuildLogs();BuildPatch(pages[TabPatch]);BuildInfo(pages[TabInfo]);BuildDetails();BuildBrowserPanel();BuildAppDetail();RebuildCustomAppButtons();BuildServiceStatus(pages[TabBridge]);
+   BuildProfiles();BuildMain(pages[TabBridge]);BuildBench(pages[TabBench]);BuildSettings(pages[TabSettings]);BuildLogs();BuildPatch(pages[TabPatch]);BuildInfo(pages[TabInfo]);BuildDetails();BuildBrowserPanel();BuildAppDetail();BuildExitLagHome();RebuildCustomAppButtons();BuildServiceStatus(pages[TabBridge]);
    RememberPageWidths();ApplyTab();
 
    int idx=profiles.FindIndex(p=>p.SelectionId==settings.Profile);

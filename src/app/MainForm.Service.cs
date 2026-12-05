@@ -228,6 +228,7 @@ namespace AntigravityGeminiDns {
   }
   internal int BridgeCardUnits=>ComputeBridgeLayout().ProfileH;
   internal void LayoutMainActionButtons(){
+   if(exitLagHomeActive)return;
    var page=pages[TabBridge];
    if(page==null||bridge==null)return;
    float scale=LayoutScale;int R(int value)=>(int)Math.Round(value*scale);
@@ -243,6 +244,7 @@ namespace AntigravityGeminiDns {
    }
   }
   internal void LayoutBridge(){
+   if(exitLagHomeActive){LayoutExitLagHome();return;}
    if(scopeSel==null||pages[TabBridge]==null)return;
    var page=pages[TabBridge];
    float scale=LayoutScale;int R(int value)=>(int)Math.Round(value*scale);

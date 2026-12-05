@@ -43,6 +43,7 @@ namespace AntigravityGeminiDns {
    Color col=envReport.HasConflict?Theme.Red:envReport.HasOverlap?Theme.Amber:envReport.VpnOrProxyActive?Theme.StatusInfo:Theme.Green;
    detailsLink.LinkColor=col;detailsLink.VisitedLinkColor=col;
    detailsLink.Visible=true;
+   RefreshExitLagHome();
   }
   void OpenBridgeDetails(){
    var parts=new List<string>();
@@ -423,7 +424,9 @@ namespace AntigravityGeminiDns {
        ||(Environment.GetEnvironmentVariable("PATH")??"").Split(';').Any(dir=>!string.IsNullOrWhiteSpace(dir)&&(File.Exists(Path.Combine(dir.Trim(),"claude.exe"))||File.Exists(Path.Combine(dir.Trim(),"claude.cmd"))));
       bool desktopFound=File.Exists(Path.Combine(localApp,@"AnthropicClaude\claude.exe"))
        ||File.Exists(Path.Combine(localApp,@"Programs\claude-desktop\Claude.exe"))
-       ||File.Exists(Path.Combine(localApp,@"Programs\Claude\Claude.exe"));
+       ||File.Exists(Path.Combine(localApp,@"Programs\Claude\Claude.exe"))
+       ||File.Exists(Path.Combine(appData,@"Claude\claude_desktop_config.json"))
+       ||ClaudeGuard.DiscoverClaudeExecutables().Any(c=>c.IndexOf("AnthropicClaude",StringComparison.OrdinalIgnoreCase)>=0||c.IndexOf("Claude.exe",StringComparison.OrdinalIgnoreCase)>=0);
       bool discordFound=File.Exists(Path.Combine(localApp,@"Discord\Update.exe"))
        ||Directory.Exists(Path.Combine(localApp,@"Discord"));
       r[0]=cliFound;
@@ -636,6 +639,7 @@ namespace AntigravityGeminiDns {
    }
    var want=pres.LogoActive?iconOn:iconOff;if(Icon!=want)Icon=want;
    UpdateBenchButtons();
+   RefreshExitLagHome();
   }
   string AddressSourceText(JsonElement status,string template){
    if(!status.TryGetProperty("Servers",out var arr)||arr.ValueKind!=JsonValueKind.Array)return "";

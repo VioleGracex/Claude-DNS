@@ -156,6 +156,7 @@ namespace AntigravityGeminiDns {
    float cellW=Math.Max(1f,(w-colGap)/2f),cellH=Math.Max(1f,(h-rowGap)/2f);
    return new RectangleF(x0+col*(cellW+colGap),y0+row*(cellH+rowGap),cellW,cellH);
   }
+  internal bool ToggleSlot(int i)=>Toggle(i);
   // A toggle from the user. The last service that is on cannot be switched off.
   bool Toggle(int i){
    if(!Enabled||Busy||i<0||i>=Count)return false;

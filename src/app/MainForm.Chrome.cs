@@ -11,7 +11,28 @@ namespace AntigravityGeminiDns {
   readonly Label windowTitle=new Label(),windowVersion=new Label();
   readonly TextBox topSearchBox=new TextBox();
   readonly PillButton topDetectBtn=new PillButton(),topAddAppBtn=new PillButton();
+  readonly MasterBridgeSwitch masterBridgeSwitch=new MasterBridgeSwitch();
   bool fixingWindow;
+  sealed class MasterBridgeSwitch:Surface {
+   public bool Active,Pending,Busy;
+   public MasterBridgeSwitch(){Cursor=Cursors.Hand;DoubleBuffered=true;}
+   protected override void OnPaint(PaintEventArgs e){
+    var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;float k=K;
+    var rf=new RectangleF(0,0,Width-1,Height-1);
+    Color track=Busy?Theme.Accent:Pending?Theme.AmberSolid:Active?Theme.Green:Theme.TrackOff;
+    using(var tp=Theme.Round(rf,Height/2f))using(var tb=new SolidBrush(track))g.FillPath(tb,tp);
+    float knob=Height-4*k;
+    float kx=Active||Pending?Width-knob-2*k:2*k;
+    using(var kb=new SolidBrush(Color.White))g.FillEllipse(kb,kx,2*k,knob,knob);
+   }
+  }
+  void UpdateChromeMasterSwitch(){
+   if(masterBridgeSwitch==null)return;
+   masterBridgeSwitch.Active=isActive;
+   masterBridgeSwitch.Pending=HasPendingScopeChange;
+   masterBridgeSwitch.Busy=busy;
+   masterBridgeSwitch.Invalidate();
+  }
   partial void OverrideWorkAreaForTests(ref bool handled,ref Rectangle area);
   Rectangle WindowWorkArea(){bool handled=false;Rectangle area=default;OverrideWorkAreaForTests(ref handled,ref area);return handled?area:Screen.FromControl(this).WorkingArea;}
   [DllImport("user32.dll")]static extern bool ReleaseCapture();
@@ -21,6 +42,8 @@ namespace AntigravityGeminiDns {
    windowBar.BackColor=Theme.Bg;windowBar.TabStop=false;Controls.Add(windowBar);
    windowMark.TabStop=false;windowBar.Controls.Add(windowMark);
    windowMark.Visible=false;
+   masterBridgeSwitch.Click+=async(_,__)=>{if(!busy&&known){if(HasPendingScopeChange||!needsRestore)await Mutate("enable");else await Mutate("restore");}};
+   windowBar.Controls.Add(masterBridgeSwitch);
    windowTitle.Text="AI DNS";windowTitle.Font=Theme.F(9.5f,true);windowTitle.ForeColor=Theme.Text;
    windowTitle.TextAlign=ContentAlignment.MiddleLeft;windowTitle.BackColor=Theme.Bg;windowTitle.UseMnemonic=false;windowBar.Controls.Add(windowTitle);
    var av=typeof(Program).Assembly.GetName().Version;
@@ -50,13 +73,14 @@ namespace AntigravityGeminiDns {
    int barLeft=R(NavW),barW=Math.Max(1,width-barLeft),barH=R(ChromeH);
    windowBar.SetBounds(barLeft,0,barW,barH);
    windowMark.SetBounds(0,0,0,0);
-   windowTitle.SetBounds(R(14),0,R(74),barH-1);
-   windowVersion.SetBounds(R(88),0,R(56),barH-1);
+   masterBridgeSwitch.SetBounds(R(14),(barH-R(18))/2,R(36),R(18));
+   windowTitle.SetBounds(R(58),0,R(70),barH-1);
+   windowVersion.SetBounds(R(128),0,R(52),barH-1);
    int btnRight=barW-R(120);
    int addW=R(88),detW=R(86),gap=R(6);
-   int addX=Math.Max(R(148),btnRight-addW-R(8));
-   int detX=Math.Max(R(148),addX-gap-detW);
-   int searchX=R(148),searchW=Math.Max(0,detX-gap-searchX);
+   int addX=Math.Max(R(186),btnRight-addW-R(8));
+   int detX=Math.Max(R(186),addX-gap-detW);
+   int searchX=R(186),searchW=Math.Max(0,detX-gap-searchX);
    topSearchBox.Visible=searchW>=R(90);
    topSearchBox.SetBounds(searchX,(barH-R(24))/2,searchW,R(24));
    topDetectBtn.Visible=detX>R(148);
