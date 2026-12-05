@@ -39,6 +39,7 @@ namespace AntigravityGeminiDns {
   }
   void UpdateEnvBanner(){
    if(detailsLink==null||envReport==null)return;
+   if(exitLagHomeActive){detailsLink.Visible=false;RefreshExitLagHome();return;}
    detailsLink.Text=envReport.BannerText;
    Color col=envReport.HasConflict?Theme.Red:envReport.HasOverlap?Theme.Amber:envReport.VpnOrProxyActive?Theme.StatusInfo:Theme.Green;
    detailsLink.LinkColor=col;detailsLink.VisitedLinkColor=col;
@@ -599,8 +600,8 @@ namespace AntigravityGeminiDns {
    bool pendingScope=HasPendingScopeChange&&!other&&!busy;
    string bridgeActionText=recoveryNeeded?L.T("Восстановить"):needsRestore?L.T("Отключить мост"):L.T("Подключить мост");
    bool bridgeActionEnabled=!busy&&known;
-   detailsLink.Visible=envReport!=null;
-   if(envReport!=null)UpdateEnvBanner();
+   detailsLink.Visible=!exitLagHomeActive&&envReport!=null;
+   if(!exitLagHomeActive&&envReport!=null)UpdateEnvBanner();
    subLabel.Cursor=DetailsWorthShowing(other)?Cursors.Hand:Cursors.Default;
    FitServiceViewport();UpdateSummary();UpdateServiceStatus();
    bridge.Text=pendingScope?L.T("Применить к мосту"):bridgeActionText;bridge.AccessibleName=bridge.Text;bridge.Icon=recoveryNeeded?IconKind.Wrench:IconKind.Power;bridge.Glyph=null;

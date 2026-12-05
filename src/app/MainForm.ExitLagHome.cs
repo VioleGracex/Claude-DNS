@@ -136,7 +136,7 @@ namespace AntigravityGeminiDns {
    elEnvBannerBtn.Font=Theme.F(8.2f);
 
    elRightCard=new RoundPanel{Fill=Theme.Card,Border=Theme.Divider,Radius=12};pg.Controls.Add(elRightCard);
-   elSessionCap=MakeLabel(L.En?"Last session & Readiness":"Сессия и готовность",Theme.Text,Theme.F(11.5f,true),new Rectangle(18,14,260,22));elRightCard.Controls.Add(elSessionCap);
+   elSessionCap=MakeLabel(L.En?"Last session & Readiness":"Сессия и готовность",Theme.Text,Theme.F(11.5f,true),new Rectangle(18,14,260,22));elSessionCap.UseMnemonic=false;elRightCard.Controls.Add(elSessionCap);
    elSessionProf=MakeLabel("",Theme.Green,Theme.F(9.5f,true),new Rectangle(18,42,320,20));elRightCard.Controls.Add(elSessionProf);
    BtnAsync(elRightCard,elSessionTestBtn,L.En?"Test / Re-optimize":"Проверить",new Rectangle(300,14,140,28),Theme.Raised,async()=>{nav.Selected=TabBench;await Task.CompletedTask;});
 
@@ -242,7 +242,7 @@ namespace AntigravityGeminiDns {
     elBridgeSub.Text=verified?(L.En?"Safe to open: ":"Можно открывать: ")+SafeToOpenSummary():BridgeContextSummary();
    }
    if(elEnvBannerBtn!=null&&envReport!=null){
-    elEnvBannerBtn.Text=envReport.BannerText;
+    elEnvBannerBtn.Text=envReport.BannerText.Replace("&",",");
     elEnvBannerBtn.ForeColor=envReport.HasConflict?Theme.Red:envReport.HasOverlap?Theme.Amber:envReport.VpnOrProxyActive?Theme.StatusInfo:Theme.Green;
    }
    if(elSessionProf!=null){
@@ -297,9 +297,11 @@ namespace AntigravityGeminiDns {
    elBridgeTitle.SetBounds(R(18),R(14),halfW-R(180),R(24));
    elBridgeSub.SetBounds(R(18),R(40),halfW-R(36),R(20));
    foreach(var b in new[]{bridge,fixBtn,altBtn})b.SetBounds(halfW-R(160),R(12),R(144),R(32));
-   profileSelect.SetBounds(R(16),R(68),halfW-R(32),Math.Max(R(120),botH-R(116)));
+   int profH=Math.Min(R(172),Math.Max(R(120),botH-R(124)));
+   profileSelect.SetBounds(R(16),R(68),halfW-R(32),profH);
    profileTelemetry.SetBounds(R(14),R(CardHeaderH+8),Math.Max(1,profileSelect.Width-R(28)),Math.Max(1,profileSelect.Height-R(CardHeaderH+16)));
-   elEnvBannerBtn.SetBounds(R(16),botH-R(40),halfW-R(32),R(28));
+   int bannerY=R(68)+profH+R(10);
+   elEnvBannerBtn.SetBounds(R(16),bannerY,halfW-R(32),Math.Max(R(32),botH-bannerY-R(12)));
 
    elRightCard.SetBounds(pad+halfW+gap,rowY,cw-halfW-gap,botH);
    int rw=elRightCard.Width;
