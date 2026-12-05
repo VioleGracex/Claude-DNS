@@ -147,6 +147,7 @@ namespace AntigravityGeminiDns {
    profileSelect.Detail=PingDetail;profileSelect.DropDownOpening+=(_,__)=>{_=MeasureProfilesAsync(false);};profileSelect.ReserveExpandedChanged+=(_,__)=>{_=MeasureProfilesAsync(false);};
    pg.Controls.Add(scopeCaption);scopeCaption.Text=ScopeNote;scopeCaption.TextAlign=ContentAlignment.MiddleCenter;scopeCaption.Bounds=new Rectangle(14,ScopeCapY,W-28,CapH);scopeCaption.ForeColor=Theme.Muted;scopeCaption.Font=Theme.FontMeta();scopeCaption.BackColor=Color.Transparent;scopeCaption.AutoSize=false;
    scopeSel.Items=ScopeItems();scopeSel.Tips=ScopeTips();
+   scopeSel.CardClicked+=(_,idx)=>OpenAppDetail(idx);
    scopeSel.Bounds=new Rectangle(14,ScopeY,W-28,ScopeH);pg.Controls.Add(scopeSel);BuildPrecisionProfile();
    BtnAsync(pg,fixBtn,L.T("Починить"),new Rectangle(14,MainY,W-28,MainH),Theme.Accent,async()=>{if(!busy&&known)await Mutate("enable",true);});fixBtn.Visible=false;fixBtn.ForeColor=Theme.ActionOn;
    BtnAsync(pg,altBtn,L.T("Подключить через …"),new Rectangle(14,MainY,W-28,MainH),Theme.Accent,async()=>{await SwitchToOfferedAsync();});altBtn.Visible=false;altBtn.ForeColor=Theme.ActionOn;
@@ -463,6 +464,27 @@ namespace AntigravityGeminiDns {
     else states[i]=!inst?ServiceTileState.Unavailable:(i!=2&&ServiceReady&&!ServiceHasWarnings&&!trustRevokedWhileActive)?ServiceTileState.Verified:ServiceTileState.Configured;
    }
    scopeSel.SetStates(states,scopeInstalled);
+   var subs=new string[ServicePicker.Count];
+   var subTones=new Color[ServicePicker.Count];
+   for(int i=0;i<ServicePicker.Count;i++){
+    bool on=scopeSel.IsOn(i);
+    string dnsTxt=!on?(L.En?"DNS Off":"DNS выкл"):states[i]==ServiceTileState.Pending?(L.En?"DNS Pending":"Ожидает"):isActive?(IsBridgeVerified?(L.En?"DNS Active":"DNS активен"):(L.En?"DNS On":"DNS вкл")):(L.En?"Selected":"Выбран");
+    Color dnsCol=!on?Theme.Muted:states[i]==ServiceTileState.Pending?Theme.Amber:isActive&&IsBridgeVerified?Theme.Green:Theme.StatusInfo;
+    if(i==0||i==1){
+     var tid=i==0?PatchTargetId.Antigravity:PatchTargetId.ClaudeDesktop;
+     if(patchStatuses.TryGetValue(tid,out var pst)){
+      bool locked=pst.State==PatchState.Unpatched&&patchInUse.TryGetValue(tid,out bool iu)&&iu;
+      string pTxt=pst.State==PatchState.Patched||pst.State==PatchState.ExternalPatch?(L.En?"Patched":"Патч есть"):locked?(L.En?"Close app":"Закройте"):pst.State==PatchState.Unpatched?(L.En?"Needs patch":"Нужен патч"):(L.En?"Not found":"Не найден");
+      subs[i]=dnsTxt+" · "+pTxt;
+      subTones[i]=locked?Theme.Amber:(on&&isActive&&IsBridgeVerified&&(pst.State==PatchState.Patched||pst.State==PatchState.ExternalPatch))?Theme.Green:dnsCol;
+     }else{subs[i]=dnsTxt;subTones[i]=dnsCol;}
+    }else if(i==2){
+     subs[i]=dnsTxt+" · "+(L.En?"Browser":"Браузер");subTones[i]=dnsCol;
+    }else{
+     subs[i]=dnsTxt+" · "+(L.En?"DNS only":"Только DNS");subTones[i]=dnsCol;
+    }
+   }
+   scopeSel.SetSubtitles(subs,subTones);
    scopeSel.Tips=BuildScopeTips(states);
   }
   internal static string InfoTextFor(BridgeScope scope)=>L.T("Утилита для восстановления стабильного доступа к Claude CLI (Claude Code), Claude Desktop и сервисам Anthropic без перенаправления всего сетевого трафика.");

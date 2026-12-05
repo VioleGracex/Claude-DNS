@@ -707,7 +707,7 @@ namespace AntigravityGeminiDns {
     Log(L.T("Патч: сканирование завершено"));
    }catch(OperationCanceledException){}
    catch(Exception e){if(!IsDisposed){string errText=L.T("Ошибка сканирования: ")+e.Message;patchSummaries[patchTarget]=errText;patchOutput.Text=errText;Log("Patch scan: "+e.Message);}}
-   finally{patchBusyKind=PatchBusyKind.None;if(!IsDisposed){RenderPatchTarget();}}
+   finally{patchBusyKind=PatchBusyKind.None;if(!IsDisposed){RenderPatchTarget();UpdateScopeTiles();RefreshAppDetail();}}
   }
 
   async Task ScanPatchTargetAsync(PatchTargetId id) {
@@ -785,7 +785,7 @@ namespace AntigravityGeminiDns {
     Log("Patch apply ("+st.TargetId+"): "+(res.Success?"OK":res.ReasonCode));
    }catch(OperationCanceledException){}
    catch(Exception e){if(!IsDisposed){patchSummaries[st.TargetId]=e.Message;patchOutput.Text=e.Message;Log("Patch apply: "+e.Message);}}
-   finally{patchBusyKind=PatchBusyKind.None;if(!IsDisposed)RenderPatchTarget();}
+   finally{patchBusyKind=PatchBusyKind.None;if(!IsDisposed){RenderPatchTarget();UpdateScopeTiles();RefreshAppDetail();}}
   }
 
   async Task RestorePatchAsync() {
@@ -806,7 +806,7 @@ namespace AntigravityGeminiDns {
     Log("Patch restore ("+st.TargetId+"): "+(res.Success?"OK":res.ReasonCode));
    }catch(OperationCanceledException){}
    catch(Exception e){if(!IsDisposed){patchSummaries[st.TargetId]=e.Message;patchOutput.Text=e.Message;Log("Patch restore: "+e.Message);}}
-   finally{patchBusyKind=PatchBusyKind.None;if(!IsDisposed)RenderPatchTarget();}
+   finally{patchBusyKind=PatchBusyKind.None;if(!IsDisposed){RenderPatchTarget();UpdateScopeTiles();RefreshAppDetail();}}
   }
 
   void FormatPatchResult(PatchOperationResult res) {

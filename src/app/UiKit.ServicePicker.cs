@@ -83,7 +83,7 @@ namespace AntigravityGeminiDns {
  internal sealed partial class ServicePicker:Surface{
   public const int Count=4;
   static readonly float[] Row0Splits={0f,0.28f,0.55f,0.785f,1f};
-  string[] items=new string[Count],tips=new string[Count];readonly bool[] on=new bool[Count];readonly Anim[] fill=new Anim[Count];readonly Anim hoverAll;int hot=-1,focus;
+  string[] items=new string[Count],tips=new string[Count],subtitles=new string[Count];readonly Color[] subtitleTones=new Color[Count];readonly bool[] on=new bool[Count];readonly Anim[] fill=new Anim[Count];readonly Anim hoverAll;int hot=-1,focus;
   readonly ServiceTileState[] states=new ServiceTileState[Count];
   readonly bool?[] installed=new bool?[Count];
   readonly ToolTip tip=Theme.CreateToolTip(10000);
@@ -91,7 +91,8 @@ namespace AntigravityGeminiDns {
   int tipPending=-1;
   readonly BusyPulse busyPulse;
   public Image BrowserIcon;
-  public event EventHandler SelectionChanged;   // raised by the user's click only
+  public event EventHandler SelectionChanged;   // raised when the user toggles the ON/OFF switch
+  public event EventHandler<int> CardClicked;   // raised when the user clicks the card body to inspect/manage the app
   public ServicePicker(){AccessibleRole=AccessibleRole.Grouping;Cursor=Cursors.Hand;Font=Theme.F(8f,true);for(int i=0;i<Count;i++)fill[i]=new Anim(this,0f,180);hoverAll=new Anim(this,0f,Theme.HoverMs);busyPulse=new BusyPulse(this);hoverTipTimer.Tick+=OnHoverTipTick;}
   protected override void Dispose(bool disposing){if(disposing){hoverTipTimer.Stop();hoverTipTimer.Dispose();tip.Dispose();}base.Dispose(disposing);}
   [Browsable(false),DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]public string[] Items{get=>items;set{items=value??new string[Count];AccessibilityNotifyClients(AccessibleEvents.NameChange,-1);Invalidate();}}
@@ -130,6 +131,15 @@ namespace AntigravityGeminiDns {
    }
    if(changed){AccessibilityNotifyClients(AccessibleEvents.NameChange,-1);Invalidate();}
   }
+  internal void SetSubtitles(string[] nextSubtitles,Color[] nextTones){
+   bool changed=false;
+   for(int i=0;i<Count;i++){
+    string s=nextSubtitles!=null&&i<nextSubtitles.Length?(nextSubtitles[i]??""):"";
+    Color c=nextTones!=null&&i<nextTones.Length?nextTones[i]:Theme.Muted;
+    if(subtitles[i]!=s||subtitleTones[i]!=c){subtitles[i]=s;subtitleTones[i]=c;changed=true;}
+   }
+   if(changed)Invalidate();
+  }
   // The state the program decided on (not a click): no event, the highlight settles at once.
   public void SetOn(bool core,bool gemini,bool cli,bool ide,bool google,bool discord=false){on[0]=core;on[1]=gemini;on[2]=google;on[3]=discord;for(int i=0;i<Count;i++)fill[i].To(on[i]?1f:0f,true);AccessibilityNotifyClients(AccessibleEvents.Selection,-1);AccessibilityNotifyClients(AccessibleEvents.ValueChange,-1);Invalidate();}
   public void SetOn(bool core,bool gemini,bool google,bool discord=false)=>SetOn(core,gemini,core,core,google,discord);
@@ -161,7 +171,13 @@ namespace AntigravityGeminiDns {
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hoverAll.To(1f);}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=-1;CancelHoverTip();hoverAll.To(0f);Invalidate();}
   protected override void OnEnabledChanged(EventArgs e){if(!Enabled)CancelHoverTip();Invalidate();base.OnEnabledChanged(e);}
-  protected override void OnMouseClick(MouseEventArgs e){CancelHoverTip();Focus();base.OnMouseClick(e);if(e.Button!=MouseButtons.Left)return;focus=At(e.X,e.Y);Toggle(focus);}
+  protected override void OnMouseClick(MouseEventArgs e){
+   CancelHoverTip();Focus();base.OnMouseClick(e);if(e.Button!=MouseButtons.Left)return;
+   focus=At(e.X,e.Y);
+   var cell=CellRect(focus);
+   if(e.X>=cell.Right-48*K||CardClicked==null)Toggle(focus);
+   else CardClicked.Invoke(this,focus);
+  }
   protected override bool IsInputKey(Keys key)=>key==Keys.Left||key==Keys.Right||key==Keys.Up||key==Keys.Down||key==Keys.Space||key==Keys.Enter||base.IsInputKey(key);
   protected override void OnKeyDown(KeyEventArgs e){
    if(e.KeyCode==Keys.Left){focus=(focus+Count-1)%Count;Invalidate();e.Handled=true;}
@@ -265,27 +281,42 @@ namespace AntigravityGeminiDns {
    for(int i=0;i<Count;i++){
     var cell=CellRect(i);float a=fill[i].Value;
     string label=i<items.Length?items[i]??"":"";
-    Color c=!Enabled?Theme.Muted:Theme.Mix(i==hot?Theme.Mix(Theme.Muted,Theme.Text,.7f):Theme.Muted,Color.White,a);
-    float badgeW=14*k,badgeH=13*k,padL=5*k,padR=4*k,iconSz=14*k,gap=3*k,badgeGap=3*k;
+    string sub=i<subtitles.Length?subtitles[i]??"":"";
+    Color subCol=i<subtitleTones.Length&&subtitleTones[i]!=Color.Empty?subtitleTones[i]:Theme.Muted;
+    Color c=!Enabled?Theme.Muted:Theme.Mix(i==hot?Theme.Text:Theme.TextSub,Color.White,a);
+    float padL=8*k,padR=8*k,iconBoxSz=26*k,iconSz=15*k,gap=8*k;
+    float swW=32*k,swH=16*k;
+    float swX=cell.Right-padR-swW,swY=cell.Top+(cell.Height-swH)/2f;
     float cy=cell.Top+cell.Height/2f;
-    float bx=cell.Right-padR-badgeW;
-    int maxTextW=Math.Max(1,(int)Math.Floor(bx-badgeGap-(cell.Left+padL+iconSz+gap)));
-    const TextFormatFlags textFlags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
-    int labelWidth=TextRenderer.MeasureText(g,label,Font,Size.Empty,textFlags).Width;
-    using var compactFont=labelWidth>maxTextW?Theme.Fit(g,label,8f,7f,maxTextW,true,scale:k):null;
-    var labelFont=compactFont??Font;
-    int textWidth=Math.Min(maxTextW,compactFont==null?labelWidth:TextRenderer.MeasureText(g,label,labelFont,Size.Empty,textFlags).Width);
-    float groupW=iconSz+gap+textWidth+badgeGap+badgeW;
-    float x=Math.Max(cell.Left+padL,cell.Left+(cell.Width-groupW)/2f);
-    var iconBox=new RectangleF(x,cy-iconSz/2f,iconSz,iconSz);
-    float strength=Enabled?.58f+.42f*Math.Max(a,i==hot?.35f:0f):.42f;
+    var iconBg=new RectangleF(cell.Left+padL,cy-iconBoxSz/2f,iconBoxSz,iconBoxSz);
+    using(var ip=Theme.Round(iconBg,6*k))using(var ib=new SolidBrush(Theme.Mix(Theme.Field,Theme.Raised,.6f)))g.FillPath(ib,ip);
+    var iconBox=new RectangleF(iconBg.X+(iconBoxSz-iconSz)/2f,iconBg.Y+(iconBoxSz-iconSz)/2f,iconSz,iconSz);
+    float strength=Enabled?.65f+.35f*Math.Max(a,i==hot?.35f:0f):.42f;
     if(i==0)Icons.Draw(g,IconKind.Cli,iconBox,c);
     else if(i==1)Icons.Draw(g,IconKind.Globe,iconBox,c);
     else if(i==2){if(BrowserIcon!=null)DrawArtwork(g,BrowserIcon,iconBox,strength);else Icons.Draw(g,IconKind.Compass,iconBox,c);}
     else Icons.Draw(g,IconKind.Globe,iconBox,c);
-    TextRenderer.DrawText(g,label,labelFont,new Rectangle((int)Math.Round(x+iconSz+gap),(int)Math.Round(cell.Top),textWidth,(int)Math.Round(cell.Height)),c,TextFormatFlags.VerticalCenter|textFlags|TextFormatFlags.EndEllipsis|TextFormatFlags.Left);
+
+    int textX=(int)Math.Round(iconBg.Right+gap);
+    int textW=Math.Max(1,(int)Math.Floor(swX-8*k-textX));
+    const TextFormatFlags textFlags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.Left;
+    using var titleFont=Theme.PaintFont(8.5f,k,true);
+    using var subFont=Theme.PaintFont(7.2f,k,false);
+    if(!string.IsNullOrEmpty(sub)){
+     int topH=(int)Math.Round(cell.Height*0.52f);
+     TextRenderer.DrawText(g,label,titleFont,new Rectangle(textX,(int)Math.Round(cell.Top+4*k),textW,topH),c,TextFormatFlags.Bottom|textFlags);
+     TextRenderer.DrawText(g,sub,subFont,new Rectangle(textX,(int)Math.Round(cell.Top+cell.Height*0.52f),textW,(int)Math.Round(cell.Height*0.44f)),Enabled?subCol:Theme.MutedDim,TextFormatFlags.Top|textFlags);
+    }else{
+     TextRenderer.DrawText(g,label,titleFont,new Rectangle(textX,(int)Math.Round(cell.Top),textW,(int)Math.Round(cell.Height)),c,TextFormatFlags.VerticalCenter|textFlags);
+    }
+
     var st=states[i];if(st==ServiceTileState.Off&&on[i])st=ServiceTileState.SelectedIdle;
-    PaintStatusBadge(g,new RectangleF(bx,cy-badgeH/2f,badgeW,badgeH),st,on[i],installed[i],Enabled,k);
+    Color trackCol=!Enabled?Theme.Disabled:on[i]?(st==ServiceTileState.Verified?Theme.GreenSolid:st==ServiceTileState.Pending?Theme.AmberSolid:st==ServiceTileState.Unavailable?Theme.Danger:Theme.Accent):Theme.TrackOff;
+    var track=new RectangleF(swX,swY,swW,swH);
+    using(var tp=Theme.Round(track,swH/2f))using(var tb=new SolidBrush(trackCol))g.FillPath(tb,tp);
+    float knob=swH-4*k;
+    float kx=on[i]?track.Right-knob-2*k:track.Left+2*k;
+    using(var kb=new SolidBrush(Enabled?Color.White:Theme.Muted))g.FillEllipse(kb,kx,swY+2*k,knob,knob);
    }
    if(Focused&&ShowFocusCues){var f=CellRect(focus);f.Inflate(-2*k,-2*k);using(var p=Theme.Round(f,Theme.RadiusSm*k))using(var pen=new Pen(Theme.Focus,1.5f*k))g.DrawPath(pen,p);}
   }

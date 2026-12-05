@@ -16,7 +16,7 @@ namespace AntigravityGeminiDns {
   // Retired: the provider of a bridge that is still applied but is no longer in the catalog; shown so the field names the real provider, never connected again.
   sealed class ProfileItem{public string Name,Label,Template,Slot;public string SelectionId=>Custom?AppSettings.CustomProfileId:Name;public string[] Servers;public bool Custom=>false;public bool Experimental,Reserve,Retired;
    public ProfileSpec ToSpec()=>new ProfileSpec{Id=SelectionId,Slot=Slot,Template=Template,Servers=Servers,Custom=Custom,Experimental=Experimental,Reserve=Reserve};}
-  const int W=480,H=620,ChromeH=34,HeaderH=8,NavH=54,PageBottom=524;
+  const int W=620,H=660,ChromeH=34,HeaderH=8,NavH=54,PageBottom=564;
   const int TabBridge=0,TabBench=1,TabPatch=2,TabSettings=3,TabInfo=4;
   const string Credit="@narechiyaprincess";
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr hwnd,string app,string ids);
@@ -136,7 +136,7 @@ namespace AntigravityGeminiDns {
    // No page has a header: the bar below says where you are, and the logo is on the main page and in the window icon.
    for(int i=0;i<pages.Length;i++){pages[i]=i==TabBridge?new BridgeHeroPage{BackColor=Theme.Bg}:new Panel{BackColor=Theme.Bg};pages[i].HandleCreated+=(sender,__)=>{try{SetWindowTheme(((Control)sender).Handle,"DarkMode_Explorer",null);}catch{}};Controls.Add(pages[i]);}
    nav.Bounds=new Rectangle(0,H-NavH,W,NavH);Controls.Add(nav);BuildChrome();
-   BuildProfiles();BuildMain(pages[TabBridge]);BuildBench(pages[TabBench]);BuildSettings(pages[TabSettings]);BuildLogs();BuildPatch(pages[TabPatch]);BuildInfo(pages[TabInfo]);BuildDetails();BuildBrowserPanel();BuildServiceStatus(pages[TabBridge]);
+   BuildProfiles();BuildMain(pages[TabBridge]);BuildBench(pages[TabBench]);BuildSettings(pages[TabSettings]);BuildLogs();BuildPatch(pages[TabPatch]);BuildInfo(pages[TabInfo]);BuildDetails();BuildBrowserPanel();BuildAppDetail();BuildServiceStatus(pages[TabBridge]);
    RememberPageWidths();ApplyTab();
 
    int idx=profiles.FindIndex(p=>p.SelectionId==settings.Profile);
@@ -152,7 +152,7 @@ namespace AntigravityGeminiDns {
    if(windowSession.Interactive&&string.IsNullOrWhiteSpace(settings.AutostartPath))AutostartHelper.RepointIfMissing(Environment.ProcessPath);
    try{autostartUpdating=true;tgAutostart.Checked=AutostartHelper.IsEnabled(AutostartExe);}catch{tgAutostart.Checked=false;}finally{autostartUpdating=false;}
    UpdateAutostartNote();
-   tgCloseTray.Checked=settings.CloseToTray;tgQuiet.Checked=settings.StartHidden;tgNotify.Checked=settings.Notify;scopeSel.SetOn(Program.Core,Program.Gemini,Program.Cli,Program.Ide,Program.Google);langSel.SelectedIndex=L.En?1:0;
+   tgCloseTray.Checked=settings.CloseToTray;tgQuiet.Checked=settings.StartHidden;tgNotify.Checked=settings.Notify;scopeSel.SetOn(Program.Core,Program.Gemini,Program.Cli,Program.Ide,Program.Google,Program.Discord);langSel.SelectedIndex=L.En?1:0;
    tgAutostart.CheckedChanged+=(_,__)=>OnAutostartToggled();
    elevatedBackend=windowSession.CreateElevatedBackend();InitializeElevatedBackendForTests();tgElevated.CheckedChanged+=(_,__)=>OnElevatedToggled();RefreshElevatedStartup();
    tgCloseTray.CheckedChanged+=(_,__)=>{settings.CloseToTray=tgCloseTray.Checked;SaveSettings();};
@@ -170,7 +170,7 @@ namespace AntigravityGeminiDns {
    if(windowSession.Interactive){
     InitTray();Log("Приложение запущено");ShowJournalHint();ShowCrashNotice();ShowUpdateNotice();InitHealth();RestoreWindowPosition();
     _=Task.Run(()=>UpdateChecker.CleanupStaleStageDirectories());
-    startupTimer=new System.Windows.Forms.Timer{Interval=50};startupTimer.Tick+=async(_,__)=>{var st=startupTimer;startupTimer=null;if(st!=null){st.Stop();st.Dispose();}if(IsDisposed||Disposing)return;await RefreshStatus();_=MeasureProfilesAsync(false);_=CheckUpdatesOnLaunchAsync();};startupTimer.Start();
+    startupTimer=new System.Windows.Forms.Timer{Interval=50};startupTimer.Tick+=async(_,__)=>{var st=startupTimer;startupTimer=null;if(st!=null){st.Stop();st.Dispose();}if(IsDisposed||Disposing)return;await RefreshStatus();if(!patchScanned)_=ScanPatchAsync();_=MeasureProfilesAsync(false);_=CheckUpdatesOnLaunchAsync();};startupTimer.Start();
     Activated+=async(_,__)=>{UpdatePrecisionProfile();_=MeasureProfilesAsync(false);if(!busy&&(DateTime.UtcNow-lastStatus).TotalSeconds>20)await RefreshStatus();};
     // the pings of the card and the list are kept current while the window is on screen (each one is measured again only once it is older than BridgeSpeed.Fresh)
     pingTimer=new System.Windows.Forms.Timer{Interval=60000};pingTimer.Tick+=(_,__)=>{if(!Visible||WindowState==FormWindowState.Minimized)return;_=MeasureProfilesAsync(false);if(isActive)_=MeasureSpeedAsync(false);};pingTimer.Start();   // the card's "N min ago" is recomputed when the window comes back
@@ -179,7 +179,7 @@ namespace AntigravityGeminiDns {
   }
 
   void ApplyTab(){
-   var tabClock=PerfLog.On?Stopwatch.StartNew():null;int sel=nav.Selected;if(diagnosticPanel!=null){doctorCts?.Cancel();diagnosticPanel.Visible=false;}if(logsPanel!=null)logsPanel.Visible=false;if(detailsPanel!=null)detailsPanel.Visible=false;if(browserPanel!=null)CloseBrowserPanel(false);LeaveOverlayFocus();
+   var tabClock=PerfLog.On?Stopwatch.StartNew():null;int sel=nav.Selected;if(diagnosticPanel!=null){doctorCts?.Cancel();diagnosticPanel.Visible=false;}if(logsPanel!=null)logsPanel.Visible=false;if(detailsPanel!=null)detailsPanel.Visible=false;if(appDetailPanel!=null)CloseAppDetail();if(browserPanel!=null)CloseBrowserPanel(false);LeaveOverlayFocus();
    float s=LayoutScale;   // layout units were scaled by AutoScale after construction
    for(int i=0;i<pages.Length;i++){
     pages[i].Visible=i==sel;
@@ -194,7 +194,7 @@ namespace AntigravityGeminiDns {
 
   // One dense block under the logo: the main button, the profile field, the levels; each field has its caption right above it, with equal gaps.
   // The gap (Theme.SectionGap) is the same above the profile caption, above the levels' caption and above the secondary button; a caption sits CapGap above its field.
-  const int HeroY=6,LogoY=14,LogoS=56,StatusY=74,MainY=120,MainH=36,HeroStripH=46,MainMinW=236,CapH=14,CapGap=4,FieldH=Theme.FieldHeight,ScopeCapY=228,ScopeY=ScopeCapY+CapH+CapGap,ScopeH=74,ProfileCapY=ScopeY+ScopeH+10,ProfileY=ProfileCapY+CapH+CapGap,SecondY=478,SecondH=22,ProfileCardH=SecondY-6-ProfileY,ProfileCardFullH=168,CardHeaderH=36;   // wider & taller layout for clean readability
+  const int HeroY=6,LogoY=14,LogoS=56,StatusY=74,MainY=120,MainH=36,HeroStripH=46,MainMinW=236,CapH=14,CapGap=4,FieldH=Theme.FieldHeight,ScopeCapY=228,ScopeY=ScopeCapY+CapH+CapGap,ScopeH=108,ProfileCapY=ScopeY+ScopeH+10,ProfileY=ProfileCapY+CapH+CapGap,SecondY=518,SecondH=22,ProfileCardH=SecondY-6-ProfileY,ProfileCardFullH=168,CardHeaderH=36;   // ExitLag-style 2x2 cards layout
   readonly Label profileCaption=new MetricLabel(),scopeCaption=new MetricLabel();
 
   // benchmark tab
