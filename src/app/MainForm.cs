@@ -172,7 +172,7 @@ namespace AntigravityGeminiDns {
    if(windowSession.Interactive){
     InitTray();Log("Приложение запущено");ShowJournalHint();ShowCrashNotice();ShowUpdateNotice();InitHealth();RestoreWindowPosition();
     _=Task.Run(()=>UpdateChecker.CleanupStaleStageDirectories());
-    startupTimer=new System.Windows.Forms.Timer{Interval=50};startupTimer.Tick+=async(_,__)=>{var st=startupTimer;startupTimer=null;if(st!=null){st.Stop();st.Dispose();}if(IsDisposed||Disposing)return;await RefreshStatus();if(!patchScanned)_=ScanPatchAsync();_=MeasureProfilesAsync(false);_=CheckUpdatesOnLaunchAsync();};startupTimer.Start();
+    startupTimer=new System.Windows.Forms.Timer{Interval=50};startupTimer.Tick+=async(_,__)=>{var st=startupTimer;startupTimer=null;if(st!=null){st.Stop();st.Dispose();}if(IsDisposed||Disposing)return;await RefreshStatus();if(!patchScanned)_=ScanPatchAsync();_=RefreshEnvironmentBannerAsync();_=MeasureProfilesAsync(false);_=CheckUpdatesOnLaunchAsync();};startupTimer.Start();
     Activated+=async(_,__)=>{UpdatePrecisionProfile();_=MeasureProfilesAsync(false);if(!busy&&(DateTime.UtcNow-lastStatus).TotalSeconds>20)await RefreshStatus();};
     // the pings of the card and the list are kept current while the window is on screen (each one is measured again only once it is older than BridgeSpeed.Fresh)
     pingTimer=new System.Windows.Forms.Timer{Interval=60000};pingTimer.Tick+=(_,__)=>{if(!Visible||WindowState==FormWindowState.Minimized)return;_=MeasureProfilesAsync(false);if(isActive)_=MeasureSpeedAsync(false);};pingTimer.Start();   // the card's "N min ago" is recomputed when the window comes back

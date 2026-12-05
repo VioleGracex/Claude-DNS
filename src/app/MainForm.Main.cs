@@ -22,12 +22,37 @@ namespace AntigravityGeminiDns {
   bool HasBlockingPolicyConflict=>!needsRestore&&!isActive&&!altHostsActive&&statusDetail!=null&&
    (lastCode=="NRPT_CONFLICT"||lastCode=="NRPT_OR_HOSTS_CONFLICT"||lastCode=="HOSTS_CONFLICT"||lastCode=="NRPT_GPO_CONFLICT");
   bool CanOpenConflictResolver=>IsConflictCode(lastCode)||hasConflictBackup||altHostsActive||ConflictResolver.HasUserBackup();
+  EnvReport envReport;
+  string lastConflictServices;
+  bool envChecking;
+  async Task RefreshEnvironmentBannerAsync(){
+   if(envChecking||IsDisposed)return;
+   envChecking=true;
+   try{
+    bool activeSnap=isActive,conflictSnap=HasBlockingPolicyConflict;
+    string svcSnap=lastConflictServices;
+    var r=await Task.Run(()=>EnvironmentInspector.Inspect(activeSnap,conflictSnap,svcSnap));
+    if(IsDisposed)return;
+    envReport=r;
+    UpdateEnvBanner();
+   }catch{}finally{envChecking=false;}
+  }
+  void UpdateEnvBanner(){
+   if(detailsLink==null||envReport==null)return;
+   detailsLink.Text=envReport.BannerText;
+   Color col=envReport.HasConflict?Theme.Red:envReport.HasOverlap?Theme.Amber:envReport.VpnOrProxyActive?Theme.StatusInfo:Theme.Green;
+   detailsLink.LinkColor=col;detailsLink.VisitedLinkColor=col;
+   detailsLink.Visible=true;
+  }
   void OpenBridgeDetails(){
+   var parts=new List<string>();
+   if(envReport!=null&&!string.IsNullOrWhiteSpace(envReport.DetailText))parts.Add(envReport.DetailText);
    string text=IsConflictCode(lastCode)?statusDetail:null;
-   if(HasBlockingPolicyConflict)text+="\n\n"+(L.En?
+   if(!string.IsNullOrWhiteSpace(text))parts.Add(text);
+   if(HasBlockingPolicyConflict)parts.Add(L.En?
     "Press “Resolve…” below to detect the exact layer, remove or isolate conflicting rules with backup, or enable scoped fallback hosts mode.":
     "Нажмите «Устранить…» ниже, чтобы определить точный слой конфликта, убрать чужие правила с резервной копией или включить запасной режим hosts.");
-   ShowDetails(null,text);
+   ShowDetails(envReport!=null&&(envReport.VpnOrProxyActive||envReport.HasConflict)?(L.En?"VPN, Proxy & Conflicts":"VPN, прокси и конфликты"):null,parts.Count>0?string.Join("\r\n\r\n",parts):null);
   }
   readonly struct BridgePresentation {
    public readonly string Title,Subtitle,TrayTooltip,TrayStatus;
@@ -571,13 +596,14 @@ namespace AntigravityGeminiDns {
    bool pendingScope=HasPendingScopeChange&&!other&&!busy;
    string bridgeActionText=recoveryNeeded?L.T("Восстановить"):needsRestore?L.T("Отключить мост"):L.T("Подключить мост");
    bool bridgeActionEnabled=!busy&&known;
-   detailsLink.Visible=false;
+   detailsLink.Visible=envReport!=null;
+   if(envReport!=null)UpdateEnvBanner();
    subLabel.Cursor=DetailsWorthShowing(other)?Cursors.Hand:Cursors.Default;
    FitServiceViewport();UpdateSummary();UpdateServiceStatus();
    bridge.Text=pendingScope?L.T("Применить к мосту"):bridgeActionText;bridge.AccessibleName=bridge.Text;bridge.Icon=recoveryNeeded?IconKind.Wrench:IconKind.Power;bridge.Glyph=null;
    if(altHostsActive&&!needsRestore&&!other&&!busy&&!Checking){bridge.Text=L.T("Отключить запасной режим");bridge.AccessibleName=bridge.Text;bridge.Icon=IconKind.Power;}
    else if(!needsRestore&&!other&&statusDetail!=null&&!busy&&!Checking){bridge.Text=L.T(HasBlockingPolicyConflict?"Проверить конфликт":"Повторить попытку");bridge.AccessibleName=bridge.Text;bridge.Icon=HasBlockingPolicyConflict?IconKind.Search:IconKind.Refresh;}
-   detailsLink.Text=(statusDetail!=null&&!isActive&&IsConflictCode(lastCode))?L.T("Подробнее о конфликте"):L.T("Подробнее");
+   detailsLink.Text=envReport!=null?envReport.BannerText:((statusDetail!=null&&!isActive&&IsConflictCode(lastCode))?L.T("Подробнее о конфликте"):L.T("Подробнее"));
    altBtn.Visible=showAlt;altBtn.Enabled=!busy&&known;if(showAlt)altBtn.Text=L.T("Подключить через ")+offer.ProfileId;
    bridge.Visible=!other;
    checkDnsBtn.Visible=false;switchProfileBtn.Visible=false;
@@ -679,7 +705,7 @@ namespace AntigravityGeminiDns {
      else if(drift){var hi=StatusInfo(health.Code);lastCode=hi.Code;}
      else if(recoveryNeeded){var ri=StatusInfo("RECOVERY_REQUIRED");lastCode=ri.Code;}
      else if(hasPhase&&!needsRestore&&codeTok!="NRPT_OR_HOSTS_CONFLICT"&&codeTok!="HOSTS_CONFLICT"&&codeTok!="NRPT_GPO_CONFLICT"&&codeTok!="NRPT_CONFLICT"){lastCode="";Title(()=>L.T("Мост отключён"));}
-     else{var ci=StatusInfo(code,AssistedConflictTargets(status),Doctor.HasAgUnlockerMarker(status),AssistedConflictServices(status));lastCode=ci.Code;}
+     else{string csvc=AssistedConflictServices(status);lastConflictServices=csvc;var ci=StatusInfo(code,AssistedConflictTargets(status),Doctor.HasAgUnlockerMarker(status),csvc);lastCode=ci.Code;}
      string pName=status.TryGetProperty("ProfileName",out var pe)&&pe.ValueKind==JsonValueKind.String?pe.GetString():null;
      string pTmpl=status.TryGetProperty("Template",out var te)&&te.ValueKind==JsonValueKind.String?te.GetString():null;
      int hit=active||needsRestore?profiles.FindIndex(p=>p.SelectionId==settings.Profile&&pTmpl!=null&&p.Template==pTmpl):-1;
@@ -707,6 +733,7 @@ namespace AntigravityGeminiDns {
    if(wasActive!=isActive)Notify(isActive?L.T("Мост подключён"):L.T("Мост отключён"));
    if(isActive)_=MeasureSpeedAsync(false);
    else EnforceClaudeGuard();
+   _=RefreshEnvironmentBannerAsync();
   }
   internal static bool TryCopyText(string text){if(string.IsNullOrEmpty(text))return false;try{Clipboard.SetText(text);return true;}catch{return false;}}
   internal static Color BridgeFillFor(bool other,bool recoveryNeeded,bool needsRestore)=>other?Theme.Raised:recoveryNeeded?Theme.Accent:needsRestore?Theme.Red:Theme.Accent;
