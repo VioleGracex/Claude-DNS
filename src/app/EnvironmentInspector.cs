@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -11,6 +12,9 @@ namespace AntigravityGeminiDns {
   public bool VpnOrProxyActive;
   public bool HasOverlap;
   public bool HasConflict;
+  public bool ProxyBypassedForAi;
+  public string ProxyServer="";
+  public string ProxyOwner="";
   public string VpnSource="";
   public string WorkingViaVpn="";
   public string[] ConflictingApps=Array.Empty<string>();
@@ -94,6 +98,9 @@ namespace AntigravityGeminiDns {
    if(!string.IsNullOrWhiteSpace(conflictServices)&&!conflictApps.Contains(conflictServices,StringComparer.OrdinalIgnoreCase))
     conflictApps.Add(conflictServices);
 
+   report.ProxyServer=proxyServer??"";
+   report.ProxyOwner=proxyOwner??"";
+   report.ProxyBypassedForAi=IsProxyBypassedForAi();
    report.VpnOrProxyActive=vpnSources.Count>0;
    report.VpnSource=string.Join(", ",vpnSources);
    report.ConflictingApps=conflictApps.ToArray();
@@ -145,6 +152,54 @@ namespace AntigravityGeminiDns {
    }
    report.DetailText=string.Join("\r\n",lines);
    return report;
+  }
+
+  static readonly string[] AiBypassDomains={
+   "claude.com","*.claude.com","claude.ai","*.claude.ai",
+   "api.anthropic.com","*.anthropic.com","*.claudeusercontent.com",
+   "gemini.google.com","*.googleapis.com"
+  };
+
+  [DllImport("wininet.dll",SetLastError=true)]
+  static extern bool InternetSetOption(IntPtr hInternet,int dwOption,IntPtr lpBuffer,int dwBufferLength);
+
+  static void NotifyProxyChanged(){
+   try{
+    InternetSetOption(IntPtr.Zero,39,IntPtr.Zero,0); // INTERNET_OPTION_SETTINGS_CHANGED
+    InternetSetOption(IntPtr.Zero,37,IntPtr.Zero,0); // INTERNET_OPTION_REFRESH
+   }catch{}
+  }
+
+  internal static bool IsProxyBypassedForAi(){
+   try{
+    using var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings",false);
+    string cur=(key?.GetValue("ProxyOverride") as string)??"";
+    var parts=cur.Split(new[]{';',','},StringSplitOptions.RemoveEmptyEntries).Select(s=>s.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    return parts.Contains("claude.com")&&parts.Contains("*.anthropic.com");
+   }catch{return false;}
+  }
+
+  internal static (bool Ok,string Detail) SetProxyBypassForAi(bool enable){
+   try{
+    using var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
+    if(key==null)return(false,"Could not open Internet Settings registry key.");
+    string cur=(key.GetValue("ProxyOverride") as string)??"";
+    var list=cur.Split(new[]{';'},StringSplitOptions.RemoveEmptyEntries).Select(s=>s.Trim()).Where(s=>s.Length>0).ToList();
+    if(enable){
+     foreach(string d in AiBypassDomains){
+      if(!list.Any(x=>string.Equals(x,d,StringComparison.OrdinalIgnoreCase)))list.Add(d);
+     }
+     if(!list.Any(x=>string.Equals(x,"<local>",StringComparison.OrdinalIgnoreCase)))list.Add("<local>");
+    }else{
+     var remove=new HashSet<string>(AiBypassDomains,StringComparer.OrdinalIgnoreCase);
+     list=list.Where(x=>!remove.Contains(x)).ToList();
+    }
+    key.SetValue("ProxyOverride",string.Join(";",list),RegistryValueKind.String);
+    NotifyProxyChanged();
+    return(true,enable?"AI domains added to Windows System Proxy bypass (ProxyOverride).":"AI domains removed from System Proxy bypass.");
+   }catch(Exception ex){
+    return(false,ex.Message);
+   }
   }
  }
 }

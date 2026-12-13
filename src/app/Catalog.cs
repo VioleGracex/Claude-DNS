@@ -138,7 +138,7 @@ namespace AntigravityGeminiDns {
    var every=(Targets??new string[0]).Concat(GeminiTargets??new string[0]).ToArray();
    if(Targets==null||Targets.Length<1||every.Length>8||every.Any(t=>string.IsNullOrWhiteSpace(t)||Uri.CheckHostName(t)!=UriHostNameType.Dns||t.Contains("*")||every.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog targets (with the Gemini set) must list 1..8 distinct DNS host names");
    var g=GoogleTargets??new string[0];
-   if(g.Length>8||g.Any(t=>!IsSuffix(t)||t.Length<3||t.Contains("*")||Uri.CheckHostName(t.Substring(1))!=UriHostNameType.Dns||g.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog googleTargets must be 0..8 distinct suffixes like .google.com");
+   if(g.Length>12||g.Any(t=>!IsSuffix(t)||t.Length<3||t.Contains("*")||Uri.CheckHostName(t.Substring(1))!=UriHostNameType.Dns||g.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog googleTargets must be 0..12 distinct suffixes like .google.com");
    var d=DiscordTargets??new string[0];
    if(d.Length>8||d.Any(t=>!IsSuffix(t)||t.Length<3||t.Contains("*")||Uri.CheckHostName(t.Substring(1))!=UriHostNameType.Dns||d.Count(x=>string.Equals(x,t,StringComparison.OrdinalIgnoreCase))>1))throw new FormatException("Catalog discordTargets must be 0..8 distinct suffixes like .discord.com");
    var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);

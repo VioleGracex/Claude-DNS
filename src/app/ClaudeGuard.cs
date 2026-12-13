@@ -29,12 +29,12 @@ namespace AntigravityGeminiDns {
   internal static bool IsClaudeProcess(string processName, string exePath) {
    if (string.IsNullOrWhiteSpace(processName)) return false;
    string name = processName.Trim();
-   if (string.Equals(name, "ClaudeDns", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "AiDns", StringComparison.OrdinalIgnoreCase)) return false;
+   if (string.Equals(name, "ClaudeDns", StringComparison.OrdinalIgnoreCase) || AppInfo.IsOwnExeName(name)) return false;
 
    if (!string.IsNullOrWhiteSpace(exePath)) {
     string full = exePath.Replace('/', '\\');
     string file = Path.GetFileName(full);
-    if (string.Equals(file, "ClaudeDns.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(file, "AiDns.exe", StringComparison.OrdinalIgnoreCase)) return false;
+    if (string.Equals(file, "ClaudeDns.exe", StringComparison.OrdinalIgnoreCase) || AppInfo.IsOwnExeName(Path.GetFileNameWithoutExtension(file))) return false;
     if (string.Equals(file, "claude.exe", StringComparison.OrdinalIgnoreCase)) return true;
     if (full.IndexOf(@"\AnthropicClaude\", StringComparison.OrdinalIgnoreCase) >= 0) return true;
     if (full.IndexOf(@"\claude-desktop\", StringComparison.OrdinalIgnoreCase) >= 0) return true;
@@ -97,6 +97,34 @@ namespace AntigravityGeminiDns {
     AddIfExists(Path.Combine(localApp, @"Programs\claude-desktop\Claude.exe"));
     AddIfExists(Path.Combine(localApp, @"Programs\Claude\Claude.exe"));
     AddIfExists(Path.Combine(progFiles, @"Claude\Claude.exe"));
+
+    // Claude Desktop MSIX / Microsoft Store package paths
+    try {
+     string winApps = Path.Combine(progFiles, "WindowsApps");
+     if (Directory.Exists(winApps)) {
+      foreach (string pkgDir in Directory.EnumerateDirectories(winApps, "Claude_*")) {
+       AddIfExists(Path.Combine(pkgDir, @"app\Claude.exe"));
+       AddIfExists(Path.Combine(pkgDir, "Claude.exe"));
+      }
+     }
+    } catch { }
+
+    // Claude Desktop bundled Claude Code CLI binaries
+    try {
+     string claudeData = Path.Combine(localApp, "Claude-Data");
+     if (Directory.Exists(claudeData)) {
+      foreach (string profileDir in Directory.EnumerateDirectories(claudeData, "claude_*")) {
+       string ccRoot = Path.Combine(profileDir, "claude-code");
+       if (!Directory.Exists(ccRoot)) continue;
+       foreach (string verDir in Directory.EnumerateDirectories(ccRoot)) {
+        AddIfExists(Path.Combine(verDir, "claude.exe"));
+        foreach (string hashDir in Directory.EnumerateDirectories(verDir)) {
+         AddIfExists(Path.Combine(hashDir, "claude.exe"));
+        }
+       }
+      }
+     }
+    } catch { }
 
     // Claude CLI (Claude Code) paths
     AddIfExists(Path.Combine(userProfile, @".local\bin\claude.exe"));

@@ -1,0 +1,68 @@
+AI DNS bundles zapret-discord-youtube 2.0.0 unmodified (official release archive
+zapret-discord-youtube-2.0.0.zip, SHA-256
+d684dd566ff286a4c4fc5615e06455058859f01e98142e2853468a9509ac3d70) from
+https://github.com/Flowseal/zapret-discord-youtube/releases/tag/2.0.0
+
+AI DNS does not run the .bat files from the archive: it reads the winws2
+command line from the selected strategy and runs winws2.exe as a Windows
+service itself.
+
+==============================================================================
+zapret-discord-youtube / zapret
+==============================================================================
+
+MIT License
+
+Copyright (c) 2016-2026 bol-van
+Copyright (c) 2024-2026 Flowseal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The archive contains binary files originating from the projects by bol-van,
+https://github.com/bol-van/zapret/ and https://github.com/bol-van/zapret2/
+(licensed under the MIT License).
+
+==============================================================================
+WinDivert (bin/WinDivert.dll, bin/WinDivert64.sys)
+==============================================================================
+
+WinDivert is dual-licensed under your choice of the GNU Lesser General Public
+License (LGPL) Version 3 or the GNU General Public License (GPL) Version 2.
+Binary distributions of WinDivert are included as-is, without modification.
+The corresponding source code and the full license texts are available at
+https://github.com/basil00/WinDivert
+
+==============================================================================
+Cygwin runtime (bin/cygwin1.dll)
+==============================================================================
+
+The Cygwin DLL is licensed under the GNU Lesser General Public License
+version 3 (LGPLv3). Source code: https://cygwin.com/
+
+------------------------------------------------------------------------------
+igareck Anti-DPI strategies (VPN / Tor revive option)
+https://github.com/igareck/anti-dpi-for-russia
+------------------------------------------------------------------------------
+The 45 "Golden" zapret2 strategy argument sets offered under "VPN / Tor revive"
+come from windows/README_Стратегии_Windows_v1.0.txt in that repository, which is
+licensed under the GNU General Public License v3.0. They are stored unmodified
+apart from rewriting Lua string quotes as [[long strings]] so that no argument needs
+quoting on the service command line. The full licence text is at
+https://www.gnu.org/licenses/gpl-3.0.txt and in the source tree as
+engines/igareck/LICENSE-GPL-3.0.txt.

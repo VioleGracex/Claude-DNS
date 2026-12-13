@@ -21,7 +21,8 @@ param(
  [string]$ExpectedRouteContext,
  [string]$ExpectedRouteDestinations,
  [switch]$EngineService,
- [switch]$ReadOnlySession,[string]$ReadSessionId
+ [switch]$ReadOnlySession,[string]$ReadSessionId,
+ [string]$ServerOverrides
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference='Stop'
@@ -48,6 +49,47 @@ $script:CoreHosts=@(if($script:Catalog){$script:Catalog.targets})
 $script:GeminiHosts=@(if($script:Catalog -and $script:Catalog.PSObject.Properties['geminiTargets']){$script:Catalog.geminiTargets})
 # "+ Браузер": suffix namespaces (".google.com" = every name under google.com). They become NRPT rules; every check (DoH, TLS, Windows answers) runs on the exact hosts.
 $script:GoogleNamespaces=@(if($script:Catalog -and $script:Catalog.PSObject.Properties['googleTargets']){$script:Catalog.googleTargets})
+# Per-service DNS (2.1.3): "ns|ns=ip,ip;..." gives some target namespaces their own name servers; the token BRIDGE stands for the bridge's validated servers
+# (a bridge with a fallback). Only namespaces of the current target set, only IP literals, at most 6 per namespace. Hosts of an overridden namespace are
+# not part of the bridge's answer check: their answers come from the user's own servers.
+$script:OverrideSpec=@()
+if($ServerOverrides){
+ foreach($part in ($ServerOverrides -split ';')){
+  if(!$part.Trim()){continue}
+  $kv=$part -split '=',2;if($kv.Count -ne 2){throw 'SERVER_OVERRIDES_INVALID'}
+  $srv=@(($kv[1] -split '[,\s]+') | Where-Object {$_})
+  if($srv.Count -lt 1 -or $srv.Count -gt 6){throw 'SERVER_OVERRIDES_INVALID'}
+  foreach($x in $srv){$ipo=$null;if($x -ne 'BRIDGE' -and ![Net.IPAddress]::TryParse($x,[ref]$ipo)){throw 'SERVER_OVERRIDES_INVALID'}}
+  foreach($ns in @(($kv[0] -split '\|') | Where-Object {$_})){
+   if($ns -notin @($script:Targets)){throw 'SERVER_OVERRIDES_INVALID'}
+   $script:OverrideSpec+=[pscustomobject]@{Namespace=$ns;Servers=@($srv)}
+  }
+ }
+}
+function Expand-Overrides([string[]]$Bridge) {
+ return @(foreach($o in @($script:OverrideSpec)){[pscustomobject]@{Namespace=$o.Namespace;Servers=@(@(foreach($x in $o.Servers){if($x -eq 'BRIDGE'){@($Bridge)}else{$x}}) | Select-Object -Unique)}})
+}
+function Get-NsServers($State,[string]$Namespace) {
+ if($State -and $State.PSObject.Properties['Overrides']){foreach($o in @($State.Overrides)){if($o -and [string]$o.Namespace -eq $Namespace){return @($o.Servers)}}}
+ return @($State.Servers)
+}
+function Same-Overrides($Left,$Right) {
+ $a=@(@($Left) | Where-Object {$_} | ForEach-Object {([string]$_.Namespace)+'='+((@($_.Servers) | Sort-Object -Unique) -join ',')} | Sort-Object)
+ $b=@(@($Right) | Where-Object {$_} | ForEach-Object {([string]$_.Namespace)+'='+((@($_.Servers) | Sort-Object -Unique) -join ',')} | Sort-Object)
+ return (($a -join ';') -eq ($b -join ';'))
+}
+function Get-OwnDnsOverrides($Overrides,[string[]]$Bridge) {
+ # A service with a fallback still asks the bridge first (all bridge servers lead its list): it stays in the bridge's answer check. Own DNS (custom/system) does not.
+ $out=@()
+ foreach($o in @($Overrides)){if(!$o){continue};$srv=@($o.Servers);$all=(@($Bridge).Count -gt 0);foreach($bs in @($Bridge)){if($bs -notin $srv){$all=$false}};if(!$all){$out+=$o}}
+ return @($out)
+}
+function Get-StateOverrides($State) { if($State -and $State.PSObject.Properties['Overrides']){return @($State.Overrides)};return @() }
+function Test-HostOverridden($Overrides,[string]$HostName) {
+ $h=Convert-NrptNamespace $HostName
+ foreach($o in @($Overrides)){if(!$o){continue};$ns=Convert-NrptNamespace ([string]$o.Namespace);if($ns -eq $h -or ($ns.StartsWith('.') -and ($h -eq $ns.Substring(1) -or $h.EndsWith($ns)))){return $true}}
+ return $false
+}
 function Get-Hosts($List) {
  $raw=@($List | Where-Object {$_})
  $hosts=@($raw | Where-Object {!([string]$_).StartsWith('.')})
@@ -149,7 +191,10 @@ function Test-KnownScope($Targets) {
  foreach($group in @(@($script:CoreHosts),@($script:GeminiHosts),@($script:GoogleNamespaces))){
   if(@($group).Count -eq 0){continue}
   $present=@($group | Where-Object {$_ -in $list}).Count
-  if($present -ne 0 -and $present -ne @($group).Count){return $false}
+  # The Google suffix group grew in 2.0.8 (OpenAI suffixes): a journal holding exactly the older complete set is a known, upgradable scope.
+  $legacyGoogle=@($script:GoogleNamespaces | Where-Object {$_ -notin @('.openai.com','.chatgpt.com','.oaistatic.com','.oaiusercontent.com')})
+  $isLegacyGoogle=(@($group) -join '|') -eq (@($script:GoogleNamespaces) -join '|') -and @($legacyGoogle | Where-Object {$_ -in $list}).Count -eq $legacyGoogle.Count -and $present -eq $legacyGoogle.Count
+  if($present -ne 0 -and $present -ne @($group).Count -and !$isLegacyGoogle){return $false}
   $all+=@($group)
  }
  return (@($list | Where-Object {$_ -notin $all}).Count -eq 0)
@@ -249,6 +294,7 @@ function Read-State {
    $ipTest=$null;if(![System.Net.IPAddress]::TryParse([string]$srv,[ref]$ipTest)){throw 'scope'}
   }
   if(@($s.Rules).Count -ne @($s.Targets).Count -or !(Same-Set @($s.Rules | ForEach-Object {$_.Namespace}) $s.Targets)){throw 'rules scope'}
+  if($s.PSObject.Properties['Overrides']){foreach($o in @($s.Overrides)){if(!$o){continue};if([string]$o.Namespace -notin @($s.Targets) -or @($o.Servers).Count -lt 1 -or @($o.Servers).Count -gt 12){throw 'overrides'};foreach($x in @($o.Servers)){$ipo=$null;if(![System.Net.IPAddress]::TryParse([string]$x,[ref]$ipo)){throw 'overrides'}}}}
   if(($s.Protocol -eq 'DoH' -and !(Same-Set @($s.Doh | ForEach-Object {$_.Server}) $s.Servers)) -or ($s.Protocol -eq 'Plain DNS' -and @($s.Doh).Count -ne 0)){throw 'doh scope'}
   foreach($r in @($s.Rules)) {
    if($r.Namespace -notin @($s.Targets) -or ($r.Name -and $r.Name -notmatch '^\{?[a-fA-F0-9-]{36}\}?$') -or ($r.Fingerprint -and ($r.Fingerprint -isnot [string] -or $r.Fingerprint.Length -gt 8192))){throw 'rules'}
@@ -731,7 +777,7 @@ function Get-StatusFromObservation($s,$rules,$effective,$doh,$DohObserved=$false
     foreach($t in $appliedTargets){
      $policy=@($effective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {
       $es=@(Split-Servers $_.NameServers)
-      (Same-Set $es $s.Servers) -or ($t -in $adoptedTargets -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)
+      (Same-Set $es (Get-NsServers $s $t)) -or ($t -in $adoptedTargets -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)
      })
      if($policy.Count -ne 1){throw 'NRPT_NOT_EFFECTIVE'}
     }
@@ -778,7 +824,8 @@ function Get-StatusFromObservation($s,$rules,$effective,$doh,$DohObserved=$false
  }
  $partialTargetsList=@(@($skippedTargets)+@($narrowerForeignTargets)+@($upgradeableTargets) | Where-Object {$_} | Sort-Object -Unique)
  $ksActive=(@(Get-ClaudeKillSwitchRules).Count -gt 0)
- [pscustomobject]@{State=$state;Code=$code;Resolver=$resolver;ProfileName=$(if($s -and $s.PSObject.Properties['ProfileName']){$s.ProfileName}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['ProfileName']){[string]$cb.AltHosts.ProfileName}else{''});Template=$(if($s -and $s.PSObject.Properties['Template']){$s.Template}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['Template']){[string]$cb.AltHosts.Template}else{$script:Template});Protocol=$(if($s -and $s.Phase -ne 'Restored'){$s.Protocol}elseif($altHostsActive){'Alternative hosts'}else{'Not configured'});Targets=@(if($s -and $s.Phase -ne 'Restored'){$s.Targets}else{$script:Targets});Servers=@(if($s -and $s.Phase -ne 'Restored'){$s.Servers}elseif($altHostsActive){$altHostsServers});Rules=@(if($s){$s.Rules});JournalPhase=$(if($s){$s.Phase}else{'Absent'});Conflicts=@($analysis.Conflicts | Select-Object Namespace,NameServers,Kind,@{Name='Source';Expression={Get-ConflictSource $_}},@{Name='Name';Expression={if($_.Rule.PSObject.Properties['Name']){[string]$_.Rule.Name}else{''}}},@{Name='DisplayName';Expression={if($_.Rule.PSObject.Properties['DisplayName']){[string]$_.Rule.DisplayName}else{''}}},@{Name='Comment';Expression={if($_.Rule.PSObject.Properties['Comment']){[string]$_.Rule.Comment}else{''}}});HostsConflicts=@($analysis.HostsConflicts);CoexistingRules=@($analysis.CoexistingRules | Select-Object Namespace,NameServers,Relation);CompatibleRules=@($analysis.CompatibleForeign | ForEach-Object {[pscustomobject]@{Target=$_.Target;Name=$_.Rule.Name;NameServers=$_.NameServers}});StaleAgdnsRules=@($analysis.StaleAgdns | Select-Object Name,Namespace,Comment);AdoptedTargets=@($adoptedTargets);AppliedTargets=@($appliedTargets);SkippedTargets=@($skippedTargets);NarrowerForeignTargets=@($narrowerForeignTargets);UpgradeAvailable=($upgradeableTargets.Count -gt 0);UpgradeableTargets=@($upgradeableTargets);CanPartialActivate=([bool]$analysis.CanPartialActivate);ConflictKind=$analysis.ConflictKind;ConflictTargets=@($analysis.ConflictTargets);HasConflictBackup=$hasConflictBackup;AltHostsActive=$altHostsActive;AltHostsTargets=$altHostsTargets;Partial=$partial;PartialTargets=$partialTargetsList;DohSupported=$dohSupported;NrptSupported=$nrptSupported;KillSwitchActive=$ksActive;TransportProof='Not verified on wire';Application='AUTH_REQUIRED_FOR_E2E_TEST';Active=$active}
+ $lsActive=(@(Get-ClaudeLeakShieldRules).Count -gt 0)
+ [pscustomobject]@{State=$state;Code=$code;Resolver=$resolver;ProfileName=$(if($s -and $s.PSObject.Properties['ProfileName']){$s.ProfileName}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['ProfileName']){[string]$cb.AltHosts.ProfileName}else{''});Template=$(if($s -and $s.PSObject.Properties['Template']){$s.Template}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['Template']){[string]$cb.AltHosts.Template}else{$script:Template});Protocol=$(if($s -and $s.Phase -ne 'Restored'){$s.Protocol}elseif($altHostsActive){'Alternative hosts'}else{'Not configured'});Targets=@(if($s -and $s.Phase -ne 'Restored'){$s.Targets}else{$script:Targets});Servers=@(if($s -and $s.Phase -ne 'Restored'){$s.Servers}elseif($altHostsActive){$altHostsServers});Rules=@(if($s){$s.Rules});JournalPhase=$(if($s){$s.Phase}else{'Absent'});Conflicts=@($analysis.Conflicts | Select-Object Namespace,NameServers,Kind,@{Name='Source';Expression={Get-ConflictSource $_}},@{Name='Name';Expression={if($_.Rule.PSObject.Properties['Name']){[string]$_.Rule.Name}else{''}}},@{Name='DisplayName';Expression={if($_.Rule.PSObject.Properties['DisplayName']){[string]$_.Rule.DisplayName}else{''}}},@{Name='Comment';Expression={if($_.Rule.PSObject.Properties['Comment']){[string]$_.Rule.Comment}else{''}}});HostsConflicts=@($analysis.HostsConflicts);CoexistingRules=@($analysis.CoexistingRules | Select-Object Namespace,NameServers,Relation);CompatibleRules=@($analysis.CompatibleForeign | ForEach-Object {[pscustomobject]@{Target=$_.Target;Name=$_.Rule.Name;NameServers=$_.NameServers}});StaleAgdnsRules=@($analysis.StaleAgdns | Select-Object Name,Namespace,Comment);AdoptedTargets=@($adoptedTargets);AppliedTargets=@($appliedTargets);SkippedTargets=@($skippedTargets);NarrowerForeignTargets=@($narrowerForeignTargets);UpgradeAvailable=($upgradeableTargets.Count -gt 0);UpgradeableTargets=@($upgradeableTargets);CanPartialActivate=([bool]$analysis.CanPartialActivate);ConflictKind=$analysis.ConflictKind;ConflictTargets=@($analysis.ConflictTargets);HasConflictBackup=$hasConflictBackup;AltHostsActive=$altHostsActive;AltHostsTargets=$altHostsTargets;Partial=$partial;PartialTargets=$partialTargetsList;DohSupported=$dohSupported;NrptSupported=$nrptSupported;KillSwitchActive=$ksActive;LeakShieldActive=$lsActive;TransportProof='Not verified on wire';Application='AUTH_REQUIRED_FOR_E2E_TEST';Active=$active}
 }
 function Diagnose {
  # One observation for the status and for the answer check below: the second Read-State/Get-Effective pair used to run
@@ -792,6 +839,7 @@ function Diagnose {
  $network=Get-Network ([bool]$diagPlain);$effective=@($observation.Effective);$s=$observation.State
  Reset-SystemAnswers @('A','AAAA') @('www.microsoft.com')
  $probeTargets=@(if($status.Active -and @($status.AppliedTargets).Count -gt 0){Get-UnshadowedProbeHosts $status.AppliedTargets $status.SkippedTargets $status.NarrowerForeignTargets}else{Get-Hosts $script:Targets})
+ $diagOverrides=@(Get-OwnDnsOverrides (Get-StateOverrides $observation.State) @(if($observation.State){$observation.State.Servers}));$probeTargets=@($probeTargets | Where-Object {!(Test-HostOverridden $diagOverrides $_)})
  $answers=@(foreach($t in $probeTargets){[pscustomobject]@{Host=$t;A=@(Get-SystemAnswers $t 'A');AAAA=@(Get-SystemAnswers $t 'AAAA')}})
  $foreignHealth=@(Get-ForeignTargetHealth (@($status.SkippedTargets)+@($status.NarrowerForeignTargets)))
  $vpn=@(Get-ActiveVpnAdapters)
@@ -799,7 +847,7 @@ function Diagnose {
  if($status.Active){
   $adoptedSet=@($status.AdoptedTargets)
   $appliedSet=@(if(@($status.AppliedTargets).Count -gt 0){$status.AppliedTargets}else{$script:Targets})
-  $policyOk=(@($appliedSet | Where-Object {$t=$_;@($effective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {$es=@(Split-Servers $_.NameServers);(Same-Set $es $s.Servers) -or ($t -in $adoptedSet -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)}).Count -eq 1}).Count -eq $appliedSet.Count)
+  $policyOk=(@($appliedSet | Where-Object {$t=$_;@($effective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {$es=@(Split-Servers $_.NameServers);(Same-Set $es (Get-NsServers $s $t)) -or ($t -in $adoptedSet -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)}).Count -eq 1}).Count -eq $appliedSet.Count)
   $failedAnswerEntries=@(Get-FailedSystemHosts $answers $network $s.Servers ($s.Protocol -eq 'Plain DNS'))
   $failedHosts=@($failedAnswerEntries | ForEach-Object {$_.Host})
   $passedHosts=@($answers | Where-Object {$_.Host -notin $failedHosts} | ForEach-Object {$_.Host})
@@ -820,10 +868,10 @@ function Assert-Capabilities([bool]$Encrypted) {
  if(!(Test-DnsClientServiceRunning)){throw 'DNS_SERVICE_STOPPED: Windows DNS Client (Dnscache) service is not running'}
 }
 function Assert-OwnedRule($Rule,$State,$Namespace) {
- if($Rule.Comment -ne ('ClaudeDns:'+$State.Owner) -or $Rule.DisplayName -ne ('ClaudeDns '+$State.Owner) -or !(Same-NamespaceSet $Rule.Namespace @($Namespace)) -or !(Same-Set (Split-Servers $Rule.NameServers) $State.Servers)){throw 'OWNED_RULE_CHANGED: retained, no automatic overwrite'}
+ if($Rule.Comment -ne ('ClaudeDns:'+$State.Owner) -or $Rule.DisplayName -ne ('ClaudeDns '+$State.Owner) -or !(Same-NamespaceSet $Rule.Namespace @($Namespace)) -or !(Same-Set (Split-Servers $Rule.NameServers) (Get-NsServers $State $Namespace))){throw 'OWNED_RULE_CHANGED: retained, no automatic overwrite'}
  $intent=@($State.Rules | Where-Object {Same-NamespaceSet @($_.Namespace) @($Namespace)})[0]
  $expected=$intent.Fingerprint
- if(!$expected){$expected=Rule-Fingerprint ([pscustomobject]@{Comment=('ClaudeDns:'+$State.Owner);DisplayName=('ClaudeDns '+$State.Owner);Namespace=@($Namespace);NameServers=$State.Servers;NameEncoding='Disable'})}
+ if(!$expected){$expected=Rule-Fingerprint ([pscustomobject]@{Comment=('ClaudeDns:'+$State.Owner);DisplayName=('ClaudeDns '+$State.Owner);Namespace=@($Namespace);NameServers=(Get-NsServers $State $Namespace);NameEncoding='Disable'})}
  if((Rule-Fingerprint $Rule) -ne $expected){throw 'OWNED_RULE_CHANGED: security/encoding/auxiliary policy edited; retained'}
 }
 function Rule-Fingerprint($Rule) {
@@ -1338,6 +1386,83 @@ function Remove-ClaudeKillSwitchRules {
  }
  return $removed
 }
+function Get-ClaudeLeakShieldRules {
+ try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'CLAUDEDNS-LeakShield-*'} | Select-Object Name,DisplayName)}catch{return @()}
+}
+function Remove-ClaudeLeakShieldRules {
+ $removed=0
+ foreach($r in @(Get-ClaudeLeakShieldRules)){
+  try{Remove-NetFirewallRule -Name $r.Name -ErrorAction Stop;$removed++}catch{}
+ }
+ return $removed
+}
+function Discover-AdminClaudeExecutables([string[]]$HintPaths=@()) {
+ $set=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+ foreach($p in @($HintPaths)){
+  if(![string]::IsNullOrWhiteSpace($p) -and (Test-Path -LiteralPath $p)){try{[void]$set.Add([IO.Path]::GetFullPath($p))}catch{}}
+ }
+ # Elevated scan of MSIX / WindowsApps Claude Desktop packages
+ try{
+  $wa=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'WindowsApps'
+  if(Test-Path -LiteralPath $wa){
+   foreach($dir in @(Get-ChildItem -LiteralPath $wa -Directory -Filter 'Claude_*' -ErrorAction SilentlyContinue)){
+    foreach($cand in @((Join-Path $dir.FullName 'app\Claude.exe'),(Join-Path $dir.FullName 'Claude.exe'))){
+     if(Test-Path -LiteralPath $cand){[void]$set.Add([IO.Path]::GetFullPath($cand))}
+    }
+   }
+  }
+ }catch{}
+ # Running Claude processes (catches MSIX, Squirrel, and bundled claude-code CLI)
+ try{
+  foreach($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object {$_.ProcessName -like '*claude*' -and $_.ProcessName -ne 'ClaudeDns'})){
+   $pth='';try{$pth=[string]$p.Path}catch{}
+   if(![string]::IsNullOrWhiteSpace($pth) -and (Test-Path -LiteralPath $pth)){[void]$set.Add([IO.Path]::GetFullPath($pth))}
+  }
+ }catch{}
+ return @($set | Sort-Object)
+}
+function Install-ClaudeLeakShieldRules([string[]]$Paths=@()) {
+ # Always-on failsafe: blocks direct outbound traffic to Anthropic's real BYOIP/CDN ranges (IPv4 & IPv6, TCP & UDP)
+ # so even if NRPT/DoH times out, falls back, or a browser/app caches a direct IP, zero packets can reach Anthropic from the real IP.
+ # Also blocks UDP:443 (HTTP/3 QUIC) for all Claude executables since SNI proxies only forward TCP:443.
+ $added=@()
+ $v4Ranges=@('160.79.104.0/23','35.190.46.17','34.54.194.141')
+ $v6Ranges=@('2607:6bc0::/48','2600:1901:0:b25e::')
+ try{
+  Remove-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv4' -ErrorAction SilentlyContinue
+  New-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv4' -DisplayName 'Claude DNS Leak-Shield (Direct Anthropic IPv4 Block)' -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $v4Ranges -ErrorAction Stop | Out-Null
+  $added+='CLAUDEDNS-LeakShield-DirectIPv4'
+ }catch{}
+ try{
+  Remove-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv6' -ErrorAction SilentlyContinue
+  New-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv6' -DisplayName 'Claude DNS Leak-Shield (Direct Anthropic IPv6 Block)' -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $v6Ranges -ErrorAction Stop | Out-Null
+  $added+='CLAUDEDNS-LeakShield-DirectIPv6'
+ }catch{}
+ $resolved=@(Discover-AdminClaudeExecutables $Paths)
+ $sha=[Security.Cryptography.SHA256]::Create()
+ try{
+  foreach($exe in $resolved){
+   $hashBytes=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($exe.ToLowerInvariant()))
+   $tag=([BitConverter]::ToString($hashBytes) -replace '-','').Substring(0,12)
+   $ruleName='CLAUDEDNS-LeakShield-QUIC-'+$tag
+   $disp='Claude DNS Leak-Shield QUIC UDP/443 ('+[IO.Path]::GetFileName($exe)+')'
+   try{Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue}catch{}
+   try{
+    New-NetFirewallRule -Name $ruleName -DisplayName $disp -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Program $exe -Protocol UDP -RemotePort 443 -ErrorAction Stop | Out-Null
+    $added+=$ruleName
+   }catch{}
+  }
+ }finally{$sha.Dispose()}
+ return [pscustomobject]@{Rules=$added}
+}
+function Sync-ClaudeLeakShieldForActiveBridge {
+ if($KillSwitch){
+  $ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)})
+  [void](Install-ClaudeLeakShieldRules $ksPaths)
+ }else{
+  [void](Remove-ClaudeLeakShieldRules)
+ }
+}
 function Stop-ClaudeProcesses {
  $closed=@()
  try{
@@ -1353,7 +1478,7 @@ function Stop-ClaudeProcesses {
 }
 function Install-ClaudeKillSwitchRules([string[]]$Paths=@()) {
  $closed=@(Stop-ClaudeProcesses)
- $resolved=@($Paths | Where-Object {![string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_)} | ForEach-Object {[IO.Path]::GetFullPath($_)} | Select-Object -Unique)
+ $resolved=@(Discover-AdminClaudeExecutables $Paths)
  $sha=[Security.Cryptography.SHA256]::Create()
  $added=@()
  try{
@@ -1386,14 +1511,17 @@ function Apply-State($selected,$net,[bool]$Unencrypted,$InitialLease=$null) {
  if($analysis.HasBlockingConflict){throw $(if($analysis.ConflictCode){$analysis.ConflictCode}else{'OWNED_RULE_CHANGED'})}
  $narrowerNs=@($analysis.NarrowerForeign | ForEach-Object {[string]$_.Namespace} | Sort-Object -Unique)
  $verifyHosts=@(Get-UnshadowedProbeHosts $analysis.ApplicableTargets $analysis.SkippedTargets $narrowerNs)
- if($verifyHosts.Count -eq 0){throw $(if($analysis.ConflictCode){$analysis.ConflictCode}else{'NRPT_CONFLICT'})}
+ $applyOverrides=@(Expand-Overrides $selected)
+ $ownDns=@(Get-OwnDnsOverrides $applyOverrides $selected)
+ $verifyHosts=@($verifyHosts | Where-Object {!(Test-HostOverridden $ownDns $_)})
+ if($verifyHosts.Count -eq 0 -and $applyOverrides.Count -gt 0){$verifyHosts=@()}elseif($verifyHosts.Count -eq 0){throw $(if($analysis.ConflictCode){$analysis.ConflictCode}else{'NRPT_CONFLICT'})}
  if(!$Unencrypted -and (Test-DohRegistrationConflict $selected @())){throw 'DOH_REGISTRATION_CONFLICT'}
  $preCb=Read-ConflictBackup
  $hadAltHosts=($preCb -and $preCb.PSObject.Properties['AltHosts'] -and $preCb.AltHosts -and [bool]$preCb.AltHosts.Active)
  $cleanedStale=@(Remove-StaleAgdnsRules $analysis.StaleAgdns)
  Initialize-StateDirectory
  $owner=[guid]::NewGuid().ToString('N')
- $s=[pscustomobject]@{Schema=2;LeaseVersion=1;LeaseManaged=($null -ne $InitialLease);Leases=@(if($InitialLease){$InitialLease});Owner=$owner;Phase='Applying';ProfileName=$script:ProfileName;Template=$script:Template;Protocol=$(if($Unencrypted){'Plain DNS'}else{'DoH'});Targets=$script:Targets;Servers=$selected;Rules=@(foreach($t in $script:Targets){[pscustomobject]@{Namespace=$t;Name=$null;Fingerprint=$null}});Doh=@(if(!$Unencrypted){foreach($ip in $selected){$new=(@($doh | Where-Object {$_.ServerAddress -eq $ip}).Count -eq 0);[pscustomobject]@{Server=$ip;Template=$script:Template;Created=$new;Ownership=$(if($new){'Planned'}else{'Shared'})}}});UpdatedUtc=''}
+ $s=[pscustomobject]@{Schema=2;LeaseVersion=1;LeaseManaged=($null -ne $InitialLease);Leases=@(if($InitialLease){$InitialLease});Owner=$owner;Phase='Applying';ProfileName=$script:ProfileName;Template=$script:Template;Protocol=$(if($Unencrypted){'Plain DNS'}else{'DoH'});Targets=$script:Targets;Servers=$selected;Overrides=@($applyOverrides);Rules=@(foreach($t in $script:Targets){[pscustomobject]@{Namespace=$t;Name=$null;Fingerprint=$null}});Doh=@(if(!$Unencrypted){foreach($ip in $selected){$new=(@($doh | Where-Object {$_.ServerAddress -eq $ip}).Count -eq 0);[pscustomobject]@{Server=$ip;Template=$script:Template;Created=$new;Ownership=$(if($new){'Planned'}else{'Shared'})}}});UpdatedUtc=''}
  Save-State $s
  try {
   Invoke-EngineCheckpoint 'ApplyingJournal'
@@ -1423,7 +1551,7 @@ function Apply-State($selected,$net,[bool]$Unencrypted,$InitialLease=$null) {
     continue
    }
    Invoke-EngineCheckpoint 'BeforeAddRule'
-   $r=Add-DnsClientNrptRule -Namespace $intent.Namespace -NameServers $s.Servers -NameEncoding Disable -DAProxyType '' -DAIPsecEncryptionType '' -DnsSecIPsecEncryptionType '' -DAEnable:$false -DAIPsecRequired:$false -DnsSecEnable:$false -DnsSecValidationRequired:$false -DnsSecIPsecRequired:$false -DisplayName ('ClaudeDns '+$owner) -Comment ('ClaudeDns:'+$owner) -PassThru -ErrorAction Stop
+   $r=Add-DnsClientNrptRule -Namespace $intent.Namespace -NameServers (Get-NsServers $s ([string]$intent.Namespace)) -NameEncoding Disable -DAProxyType '' -DAIPsecEncryptionType '' -DnsSecIPsecEncryptionType '' -DAEnable:$false -DAIPsecRequired:$false -DnsSecEnable:$false -DnsSecValidationRequired:$false -DnsSecIPsecRequired:$false -DisplayName ('ClaudeDns '+$owner) -Comment ('ClaudeDns:'+$owner) -PassThru -ErrorAction Stop
    Invoke-EngineCheckpoint 'AfterAddRule'
    $intent.Name=[string]$r.Name;$intent.Fingerprint=Rule-Fingerprint $r
    $nf=@($analysis.NarrowerForeign | Where-Object {$_.Target -eq $intent.Namespace} | ForEach-Object {[string]$_.Namespace} | Sort-Object -Unique)
@@ -1438,7 +1566,7 @@ function Apply-State($selected,$net,[bool]$Unencrypted,$InitialLease=$null) {
    $allowedSet=if($adoptedServers.ContainsKey($t)){@($adoptedServers[$t])}else{@($s.Servers)}
    $match=@($effective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {
     $es=@(Split-Servers $_.NameServers)
-    (Same-Set $es $s.Servers) -or ($adoptedServers.ContainsKey($t) -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)
+    (Same-Set $es (Get-NsServers $s $t)) -or ($adoptedServers.ContainsKey($t) -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)
    })
    if($match.Count -ne 1){throw 'NRPT_NOT_EFFECTIVE'}
   }
@@ -1466,8 +1594,10 @@ function Apply-State($selected,$net,[bool]$Unencrypted,$InitialLease=$null) {
   # The revision stays best effort: an unreadable context only makes the caller run its full diagnose, never a rollback.
   if(!$status){$status=Get-Status}
   if(!$status.Active -or $status.State -notin @('DNS active','Partial active')){throw 'APPLY_READBACK_FAILED: effective configuration changed before completion'}
+  Sync-ClaudeLeakShieldForActiveBridge
   [void](Remove-ClaudeKillSwitchRules)
   $status | Add-Member -NotePropertyName KillSwitchActive -NotePropertyValue $false -Force
+  $status | Add-Member -NotePropertyName LeakShieldActive -NotePropertyValue (@(Get-ClaudeLeakShieldRules).Count -gt 0) -Force
   $status | Add-Member -NotePropertyName DnsCacheFlushed -NotePropertyValue $cacheFlushed -Force
   $status | Add-Member -NotePropertyName ContextRevision -NotePropertyValue $context -Force
   $status | Add-Member -NotePropertyName StaleRulesCleaned -NotePropertyValue @($cleanedStale) -Force
@@ -1540,12 +1670,12 @@ function Enable-State([bool]$Trust,[bool]$Unencrypted) {
  if($s -and $s.Phase -notin @('Active','Restored')){throw 'RECOVERY_REQUIRED: Restore unfinished journal first'}
  if($s -and $s.Phase -eq 'Active' -and !(Same-NamespaceSet $s.Targets $script:Targets) -and !(Test-KnownScope $s.Targets)){throw 'RESTORE_BEFORE_SCOPE_UPGRADE'}
  # An identical request is a configuration read-back, not another network measurement. Explicit Repair still revalidates the provider.
- if($s -and $s.Phase -eq 'Active' -and !$script:Repair -and (Same-Set $s.Servers $script:Servers) -and (Same-NamespaceSet $s.Targets $script:Targets) -and $s.Template -eq $script:Template -and $s.Protocol -eq $(if($Unencrypted){'Plain DNS'}else{'DoH'})){
+ if($s -and $s.Phase -eq 'Active' -and !$script:Repair -and (Same-Set $s.Servers $script:Servers) -and (Same-Overrides (Get-StateOverrides $s) (Expand-Overrides $script:Servers)) -and (Same-NamespaceSet $s.Targets $script:Targets) -and $s.Template -eq $script:Template -and $s.Protocol -eq $(if($Unencrypted){'Plain DNS'}else{'DoH'})){
   # One snapshot serves the revision check and the readback (S3-A): the same three observations answered both, and
   # paying for them twice is where the seconds of a repeated "connect" went.
   $assisted=Get-AssistedActionContext
   $status=if($assisted){$assisted.Status}else{Get-Status}
-  if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){[void](Remove-ClaudeKillSwitchRules);return $status}
+  if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){Sync-ClaudeLeakShieldForActiveBridge;[void](Remove-ClaudeKillSwitchRules);$status | Add-Member -NotePropertyName LeakShieldActive -NotePropertyValue (@(Get-ClaudeLeakShieldRules).Count -gt 0) -Force;return $status}
   if(!$status.UpgradeAvailable){throw $status.Code}
  }
  $net=Get-Network $Unencrypted
@@ -1565,7 +1695,8 @@ function Enable-State([bool]$Trust,[bool]$Unencrypted) {
   $sameTmpl = (!$stateTmpl -or $stateTmpl -eq $script:Template)
   $sameProto = ($s.Protocol -eq $protoReq)
   $sameScope = (Same-NamespaceSet $s.Targets $script:Targets)
-  if($sameServers -and $sameTmpl -and $sameProto -and $sameScope){
+  $sameOverrides = (Same-Overrides (Get-StateOverrides $s) (Expand-Overrides $selected))
+  if($sameServers -and $sameTmpl -and $sameProto -and $sameScope -and $sameOverrides){
    $upgradeNeeded=$false
    try {
     $adoptedInActive=@()
@@ -1588,9 +1719,9 @@ function Enable-State([bool]$Trust,[bool]$Unencrypted) {
     }
     if($s.Protocol -eq 'DoH'){foreach($d in $s.Doh){$current=@($activeDoh | Where-Object {$_.ServerAddress -eq $d.Server});if($current.Count -ne 1 -or $current[0].DohTemplate -ne $d.Template -or !$current[0].AutoUpgrade -or $current[0].AllowFallbackToUdp){throw 'DOH_REGISTRATION_CONFLICT'}}}
     $appliedInActive=@($s.Targets | Where-Object {$_ -notin $skippedInActive})
-    foreach($t in $appliedInActive){$p=@($activeEffective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {$es=@(Split-Servers $_.NameServers);(Same-Set $es $s.Servers) -or ($t -in $adoptedInActive -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)});if($p.Count -ne 1){throw 'NRPT_NOT_EFFECTIVE'}}
+    foreach($t in $appliedInActive){$p=@($activeEffective | Where-Object {Same-NamespaceSet $_.Namespace @($t)} | Where-Object {$es=@(Split-Servers $_.NameServers);(Same-Set $es (Get-NsServers $s $t)) -or ($t -in $adoptedInActive -and $es.Count -ge 1 -and @($es | Where-Object {$_ -notin $s.Servers}).Count -eq 0)});if($p.Count -ne 1){throw 'NRPT_NOT_EFFECTIVE'}}
     $status=Get-StatusFromObservation $s $activeRules $activeEffective $activeDoh ($s.Protocol -eq 'DoH')
-    if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){[void](Remove-ClaudeKillSwitchRules);return $status}
+    if($status.Active -and ($status.State -eq 'DNS active' -or ($status.State -eq 'Partial active' -and !$status.UpgradeAvailable))){Sync-ClaudeLeakShieldForActiveBridge;[void](Remove-ClaudeKillSwitchRules);$status | Add-Member -NotePropertyName LeakShieldActive -NotePropertyValue (@(Get-ClaudeLeakShieldRules).Count -gt 0) -Force;return $status}
     if($status.UpgradeAvailable){$upgradeNeeded=$true}else{throw $status.Code}
    }catch{
     # Without -Repair a bridge that no longer verifies is reported as it is. With it, fall through to the compensated switch below (same refusals, same fallback to the previous profile).
@@ -1605,6 +1736,8 @@ function Enable-State([bool]$Trust,[bool]$Unencrypted) {
   if($newTargetAnalysis.HasBlockingConflict){throw $(if($newTargetAnalysis.ConflictCode){$newTargetAnalysis.ConflictCode}else{'NRPT_CONFLICT'})}
   if(!$Unencrypted -and (Test-DohRegistrationConflict $selected @($s.Doh | Where-Object {$_.Created -and $_.Ownership -eq 'Owned'} | ForEach-Object {$_.Server}))){throw 'DOH_REGISTRATION_CONFLICT'}
   $prev=[pscustomobject]@{Targets=@($s.Targets);Servers=@($s.Servers);Template=$stateTmpl;ProfileName=$(if($s.PSObject.Properties['ProfileName']){$s.ProfileName}else{''});Protocol=$s.Protocol}
+  # Ensure direct-IP Leak-Shield is armed BEFORE tearing down the old NRPT rules so switching profiles has zero leak window.
+  if($KillSwitch){Sync-ClaudeLeakShieldForActiveBridge}
   Restore-State $s | Out-Null
   $s=Read-State
  }
@@ -2003,7 +2136,10 @@ function Invoke-Restore {
  Assert-AssistedContext
  if($KillSwitch){
   $ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)})
+  [void](Install-ClaudeLeakShieldRules $ksPaths)
   [void](Install-ClaudeKillSwitchRules $ksPaths)
+ }else{
+  [void](Remove-ClaudeLeakShieldRules)
  }
  $r=Restore-State (Read-State)
  $cb=$null;$cbErr=$null
@@ -2265,7 +2401,7 @@ function Invoke-Engine {
    # The program that asked for this elevation stopped waiting at NotAfterMs (a UAC prompt approved too late): change nothing.
    if($script:NotAfterMs -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt $script:NotAfterMs){throw 'ELEVATION_EXPIRED: approved after the requesting program stopped waiting; nothing was changed'}
   }
-  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;Rules=$ksRes.Rules;Closed=$ksRes.Closed;Status=(Get-Status)}};'killswitch-off'{$removed=Remove-ClaudeKillSwitchRules;[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;Removed=$removed;Status=(Get-Status)}}}
+  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
  }finally{if($lock){$lock.Dispose()}}
 }
 if($ReadOnlySession) {

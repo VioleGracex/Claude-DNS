@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net9.0-windows</TargetFramework>
@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
     <AssemblyName>AiDns</AssemblyName>
-    <Version>1.6.5</Version>
+    <Version>2.1.9</Version>
     <SatelliteResourceLanguages>en;ru</SatelliteResourceLanguages>
     <Product>AI DNS</Product>
     <AssemblyTitle>AI DNS</AssemblyTitle>
@@ -36,7 +36,35 @@
     <EmbeddedResource Include="Integration.ps1" LogicalName="Integration.ps1" />
     <EmbeddedResource Include="EmergencyRestore.ps1" LogicalName="EmergencyRestore.ps1" />
     <EmbeddedResource Include="profiles.json" LogicalName="profiles.json" />
+    <EmbeddedResource Include="ui\index.html" LogicalName="ui.index.html" />
+    <!-- tg-ws-proxy-rs 2.7.3 (MIT, valnesfjord / Flowseal), hash-checked at extraction -->
+    <EmbeddedResource Include="engines\tg-ws-proxy\tg-ws-proxy.exe" LogicalName="engines.tg-ws-proxy.exe" />
+    <EmbeddedResource Include="engines\tg-ws-proxy\LICENSE" LogicalName="engines.LICENSE" />
+    <EmbeddedResource Include="engines\tg-ws-proxy\LICENSE-Flowseal-tg-ws-proxy.txt" LogicalName="engines.LICENSE-Flowseal-tg-ws-proxy.txt" />
+    <!-- zapret-discord-youtube 2.0.0 official release zip (MIT; WinDivert LGPLv3/GPLv2), hash-checked before use -->
+    <EmbeddedResource Include="engines\zapret\zapret-discord-youtube-2.0.0.zip" LogicalName="engines.zapret.zip" />
+    <EmbeddedResource Include="engines\zapret\THIRD-PARTY-NOTICES.txt" LogicalName="engines.zapret.NOTICES" />
+    <!-- igareck Anti-DPI "Golden" zapret2 strategy arguments (GPL-3.0), parsed from windows/README_Стратегии_Windows_v1.0.txt -->
+    <EmbeddedResource Include="engines\igareck\golden.tsv" LogicalName="engines.igareck.golden.tsv" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+  <!-- The WebView2 package always references its WPF control (built against WindowsBase 5.0), which triggers MSB3277 against
+       the net9 WindowsBase 4.0 ref. This app only hosts the WinForms control, so drop the WPF assembly from compile and copy. -->
+  <Target Name="DropWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+  <!-- Every published build carries its version in the file name (AiDns-v1.8.0.exe) so builds never get mixed up.
+       Internal copies keep fixed names on purpose: ScriptStore stages AiDns.exe next to the engine scripts and
+       ElevatedStartup installs Program Files\AI DNS\AiDns.exe; both are pinned by hash, not by version. -->
+  <Target Name="VersionedExeName" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe')">
+    <Delete Files="$(PublishDir)$(AssemblyName)-v$(Version).exe" />
+    <Move SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)$(AssemblyName)-v$(Version).exe" />
+    <Message Importance="high" Text="Published $(PublishDir)$(AssemblyName)-v$(Version).exe" />
+  </Target>
   <ItemGroup>
     <Compile Remove="OfflineTests*.cs" />
     <Compile Remove="SyntheticScenarios.cs" />

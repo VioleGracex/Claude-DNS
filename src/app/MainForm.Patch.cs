@@ -13,7 +13,7 @@ namespace AntigravityGeminiDns {
  public sealed partial class MainForm {
   enum PatchBusyKind { None, Scanning, DryRun, Applying, Restoring }
 
-  static readonly PatchTargetId[] PatchTargets={PatchTargetId.Antigravity,PatchTargetId.AntigravityIde,PatchTargetId.CliAgy,PatchTargetId.ClaudeCli,PatchTargetId.ClaudeDesktop};
+  static readonly PatchTargetId[] PatchTargets={PatchTargetId.Antigravity,PatchTargetId.AntigravityIde,PatchTargetId.CliAgy,PatchTargetId.ClaudeCli,PatchTargetId.ClaudeDesktop,PatchTargetId.Cline};
 
   RoundPanel patchStatusCard,patchActionCard,patchOutputCard;
   readonly Panel patchStatusDot=new Panel();

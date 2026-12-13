@@ -47,5 +47,15 @@
   <EmbeddedResource Include="..\app\Assets\Antigravity.png" LogicalName="Service.Antigravity.png" />
   <EmbeddedResource Include="..\app\Assets\AntigravityIDE.png" LogicalName="Service.AntigravityIDE.png" />
   <EmbeddedResource Include="..\app\Assets\Gemini.png" LogicalName="Service.Gemini.png" />
+  <EmbeddedResource Include="..\app\ui\index.html" LogicalName="ui.index.html" />
  </ItemGroup>
+ <ItemGroup>
+  <!-- WebUiForm.cs (the WebView2 shell) is a product source, so the stand needs the same package as src\app. -->
+  <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+ </ItemGroup>
+ <Target Name="DropWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+  <ItemGroup>
+   <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+  </ItemGroup>
+ </Target>
 </Project>

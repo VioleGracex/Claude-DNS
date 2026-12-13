@@ -516,6 +516,10 @@ namespace AntigravityGeminiDns {
      bool isExtPatched = evals.Any(ev => ev.IsAlreadyPatched);
      if (isExtPatched) {
       var (extState, extPath, extBytes) = PatchScanner.InspectExternalBackup(targetId, canonicalPath, currentSha, PatchState.ExternalPatch, catalog);
+      if (extState != PatchExternalBackupState.VerifiedOriginal || extBytes == null) {
+       var vm = PatchScanner.FindVaultOriginal(journal, catalog, targetId, currentBytes.LongLength, currentSha, loadBytes: true);
+       if (vm.Bytes != null) { extState = PatchExternalBackupState.VerifiedOriginal; extPath = vm.Path; extBytes = vm.Bytes; }
+      }
       if (extState == PatchExternalBackupState.VerifiedOriginal && extBytes != null) {
        string extOrigSha = PatcherNativeIo.Sha256Hex(extBytes);
        try {
@@ -835,6 +839,7 @@ namespace AntigravityGeminiDns {
 
   internal static IEnumerable<string> GetElectronCacheDirs(PatchTargetId targetId, PatchExecutionOptions options, string targetPath = null) {
    if (!PatchTargetCatalog.Get(targetId).IsElectronJs) yield break;
+   if (targetId == PatchTargetId.Cline) yield break;   // a JSON settings file: no editor code cache to clear
 
    var roots = new List<string>();
    if (options.CacheRootsOverride != null) {

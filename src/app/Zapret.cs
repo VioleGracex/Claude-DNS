@@ -1,0 +1,753 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+
+namespace AntigravityGeminiDns {
+ // Bundled zapret-discord-youtube 2.0.0 (zapret2 core, MIT; WinDivert LGPLv3/GPLv2).
+ // Discord/YouTube are blocked by DPI, which DNS cannot fix; winws2 + WinDivert rewrite the packets.
+ //
+ // The official release zip is embedded unmodified and hash-checked. AI DNS never runs its .bat files and never
+ // shows a console: it reads the winws2 command line from the chosen strategy exactly like the pack's own
+ // service.bat does, then runs winws2 as the Windows service "AiDnsZapret" from Program Files (admin-only
+ // writable, so a SYSTEM service never executes user-writable files). Interactive users may start/stop that
+ // service without a prompt; installing, switching strategy and testing go through one hidden elevated
+ // "AiDns.exe --zapret …" run.
+ internal static class Zapret {
+  public const string Version = "2.0.0";
+  const string ZipSha = "D684DD566FF286A4C4FC5615E06455058859F01E98142E2853468A9509AC3D70";
+  const string Root = "zapret-discord-youtube-2.0.0/";
+  public const string ServiceName = "AiDnsZapret";
+  public static readonly string[] YtModes = { "disabled", "ws-disorder", "ws-disorder2", "ws-fake" };
+  public static readonly string[] GameModes = { "off", "all", "tcp", "udp" };
+
+  public static string InstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AI DNS", "zapret", Version);
+  public static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AI DNS", "zapret");
+  public static string TestFile => Path.Combine(DataDir, "tests.json");
+  static string OpFile(string id) => Path.Combine(DataDir, "op-" + id + ".json");
+
+  // ---------- the embedded pack ----------
+  static byte[] pack;
+  static readonly object packGate = new();
+  public static byte[] Pack() {
+   lock (packGate) {
+    if (pack != null) return pack;
+    using var s = typeof(Zapret).Assembly.GetManifestResourceStream("engines.zapret.zip") ?? throw new InvalidOperationException("No zapret pack in this build");
+    using var ms = new MemoryStream(); s.CopyTo(ms);
+    var bytes = ms.ToArray();
+    if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(ZipSha, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("zapret pack failed its hash check");
+    return pack = bytes;
+   }
+  }
+
+  static ZipArchive OpenPack() => new ZipArchive(new MemoryStream(Pack(), false), ZipArchiveMode.Read);
+
+  static string ReadEntry(string rel) {
+   using var z = OpenPack();
+   var e = z.GetEntry(Root + rel) ?? throw new FileNotFoundException(rel);
+   using var r = new StreamReader(e.Open(), Encoding.UTF8);
+   return r.ReadToEnd();
+  }
+
+  static List<string> names;
+  // strategy names in the pack's own order (digits padded, like service.bat)
+  public static List<string> StrategyNames() {
+   if (names != null) return names;
+   try {
+    using var z = OpenPack();
+    names = z.Entries
+     .Where(e => e.FullName.StartsWith(Root, StringComparison.Ordinal) && !e.FullName.Substring(Root.Length).Contains('/'))
+     .Select(e => e.Name).Where(n => Regex.IsMatch(n, @"^general.*\.bat$", RegexOptions.IgnoreCase))
+     .Select(n => n.Substring(0, n.Length - 4))
+     .OrderBy(n => Regex.Replace(n, @"\d+", m => m.Value.PadLeft(8, '0')), StringComparer.OrdinalIgnoreCase)
+     .ToList();
+   } catch { names = new List<string>(); }
+   return names;
+  }
+
+  public static bool IsStrategy(string name) => !string.IsNullOrWhiteSpace(name) && StrategyNames().Contains(name, StringComparer.Ordinal);
+
+  // ---------- command line, as service.bat builds it ----------
+  // ---------- VPN / Tor revive layer: igareck "Golden" zapret2 strategies (GPL-3.0, github.com/igareck/anti-dpi-for-russia) ----------
+  // Appended as the LAST profile, so the Discord/YouTube profiles keep priority and every other TLS ClientHello
+  // (VPN servers on any port, Tor bridges, sites outside the lists) gets the chosen desync.
+  public sealed record VpnStrategy(int Id, string Name, string[] Args);
+  static List<VpnStrategy> vpnCache;
+  public static List<VpnStrategy> VpnStrategies() {
+   if (vpnCache != null) return vpnCache;
+   var list = new List<VpnStrategy>();
+   try {
+    using var s = typeof(Zapret).Assembly.GetManifestResourceStream("engines.igareck.golden.tsv");
+    using var r = new StreamReader(s, Encoding.UTF8);
+    string line;
+    while ((line = r.ReadLine()) != null) {
+     var f = line.Split('\t');
+     if (f.Length < 3 || !int.TryParse(f[0], out int id)) continue;
+     var args = f.Skip(2).Select(VpnArg).ToArray();
+     if (args.Any(a => a == null)) continue;
+     list.Add(new VpnStrategy(id, f[1], args));
+    }
+   } catch { }
+   return vpnCache = list;
+  }
+
+  // Only the zapret2 options these strategies use, never anything that names a file or program. Lua string literals become
+  // [[long strings]] and the assert message is dropped, so no argument needs quotes or spaces on the service command line.
+  static string VpnArg(string a) {
+   a = a.Trim();
+   if (a.StartsWith("--lua-init=", StringComparison.Ordinal)) {
+    a = Regex.Replace(a, @",'[^']*'\)$", ")");
+    a = Regex.Replace(a, @"'([^'\]\[]*)'", "[[$1]]");
+   }
+   if (!Regex.IsMatch(a, @"^--(payload|lua-desync|lua-init)=[A-Za-z0-9_=:,.+\-()\[\]]+$")) return null;
+   if (a.StartsWith("--lua-init=@", StringComparison.Ordinal)) return null;
+   return a;
+  }
+
+  public static VpnStrategy VpnById(int id) => id <= 0 ? null : VpnStrategies().FirstOrDefault(v => v.Id == id);
+
+  static string AddVpnLayer(string args, int vpn) {
+   var v = VpnById(vpn);
+   if (v == null) return args;
+   args = Regex.Replace(args, @"--wf-tcp-out=\S+", "--wf-tcp-out=1-65535");
+   var init = string.Join(" ", v.Args.Where(a => a.StartsWith("--lua-init=")));
+   if (init.Length > 0) {
+    int at = args.IndexOf("zapret-antidpi.lua\"", StringComparison.OrdinalIgnoreCase);
+    if (at < 0) throw new InvalidDataException("zapret-antidpi.lua is not loaded by this strategy");
+    at += "zapret-antidpi.lua\"".Length;
+    args = args.Insert(at, " " + init);
+   }
+   var body = string.Join(" ", v.Args.Where(a => !a.StartsWith("--lua-init=")));
+   return args + " --new --name=VpnRevive --filter-tcp=1-65535 --import=h " + body;
+  }
+
+  public static string BuildArgs(string strategy, string ytMode, string gameMode, string dir, int vpn) =>
+   AddVpnLayer(BuildArgs(strategy, ytMode, gameMode, dir), vpn);
+
+  public static string BuildArgs(string strategy, string ytMode, string gameMode, string dir) {
+   if (!IsStrategy(strategy)) throw new ArgumentException("Unknown strategy: " + strategy);
+   if (!YtModes.Contains(ytMode)) ytMode = "ws-disorder";
+   if (!GameModes.Contains(gameMode)) gameMode = "off";
+   string bin = Path.Combine(dir, "bin") + "\\", lists = Path.Combine(dir, "lists") + "\\", lua = Path.Combine(dir, "lua") + "\\";
+
+   string gTcp = "12", gUdp = "12";   // "12" = disabled, exactly like service.bat
+   if (gameMode == "all" || gameMode == "tcp") gTcp = "1024-65535";
+   if (gameMode == "all" || gameMode == "udp") gUdp = "1024-65535";
+
+   string ytOptions = "", ytProfile = "";
+   if (ytMode != "disabled") {
+    string actions = ytMode switch {
+     "ws-fake" => "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
+     "ws-disorder2" => "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+     _ => "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero",
+    };
+    string extra = ytMode == "ws-fake" ? " --blob=gz:0x00000000" : "";
+    ytOptions = $"--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@\"{lua}wssize-compensate.lua\" --lua-init=@\"{lua}wssize-retry.lua\"{extra}";
+    ytProfile = $"--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello {actions} --new";
+   }
+
+   var sb = new StringBuilder("--chdir");
+   int capture = 0;
+   foreach (var raw in ReadEntry(strategy + ".bat").Replace("\r", "").Split('\n')) {
+    string line = raw.Trim();
+    if (line.Length == 0) continue;                       // for /f skips empty lines
+    if (capture == 0) {
+     if (!line.StartsWith("start ", StringComparison.OrdinalIgnoreCase)) continue;
+     int at = line.IndexOf("winws2.exe\"", StringComparison.OrdinalIgnoreCase);
+     if (at < 0) continue;
+     line = line.Substring(at + "winws2.exe\"".Length);
+     capture = 1;
+    }
+    bool more = line.EndsWith("^");
+    if (more) line = line.Substring(0, line.Length - 1);
+    line = line.Trim()
+     .Replace("%BIN%", bin).Replace("%LISTS%", lists).Replace("%LUA%", lua)
+     .Replace("%GameFilterTCP%", gTcp).Replace("%GameFilterUDP%", gUdp).Replace("%GameFilter%", gTcp)
+     .Replace("%YoutubeWSOptions%", ytOptions).Replace("%YoutubeWSProfile%", ytProfile);
+    if (line.Length > 0) sb.Append(' ').Append(line);
+    if (!more) { capture = 2; break; }
+   }
+   if (capture != 2) throw new InvalidDataException("Could not read the winws2 command from " + strategy);
+   if (sb.ToString().Contains('%')) throw new InvalidDataException("Unresolved variable in " + strategy);
+   return Regex.Replace(sb.ToString(), @"\s{2,}", " ");
+  }
+
+  // ---------- state (no admin needed) ----------
+  public sealed class Status {
+   public bool PackOk, Installed, ServiceExists, Running, Autostart;
+   public string State = "missing", Strategy = "", YtMode = "", GameMode = "", Foreign = "", Error = "";
+   public int Vpn;
+  }
+
+  public static Status Query() {
+   var st = new Status();
+   try { Pack(); st.PackOk = true; } catch (Exception ex) { st.Error = ex.Message; }
+   st.Installed = File.Exists(Path.Combine(InstallDir, "bin", "winws2.exe"));
+   uint s = Scm.State(ServiceName, out uint startType);
+   st.ServiceExists = s != 0;
+   st.Running = s == Scm.RUNNING || s == Scm.START_PENDING;
+   st.State = s switch { 0 => "missing", Scm.RUNNING => "running", Scm.START_PENDING => "starting", Scm.STOP_PENDING => "stopping", _ => "stopped" };
+   st.Autostart = startType == Scm.AUTO_START;
+   try {
+    using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName);
+    st.Strategy = k?.GetValue("AiDnsStrategy") as string ?? "";
+    st.YtMode = k?.GetValue("AiDnsYoutubeWS") as string ?? "";
+    st.GameMode = k?.GetValue("AiDnsGameFilter") as string ?? "";
+    st.Vpn = int.TryParse(k?.GetValue("AiDnsVpnRevive") as string, out int vr) ? vr : 0;
+   } catch { }
+   st.Foreign = ForeignInstance();
+   return st;
+  }
+
+  // another zapret (the user's own folder or its "zapret" service) would fight with ours over WinDivert
+  public static string ForeignInstance() {
+   try {
+    if (Scm.State("zapret", out _) == Scm.RUNNING) return "zapret service";
+    int ours = Scm.Pid(ServiceName);
+    foreach (var p in Process.GetProcessesByName("winws").Concat(Process.GetProcessesByName("winws2"))) {
+     if (ours != 0 && p.Id == ours) continue;   // our own service: runs as SYSTEM, so its path is unreadable without admin
+     string path = ProcPath(p);
+     if (path.StartsWith(InstallDir, StringComparison.OrdinalIgnoreCase)) continue;
+     return string.IsNullOrEmpty(path) ? p.ProcessName + ".exe (pid " + p.Id + ")" : path;
+    }
+   } catch { }
+   return "";
+  }
+
+  // Start/Stop without a prompt (the service grants interactive users start/stop); false → needs elevation
+  public static bool TryStartStop(bool start, out string detail) {
+   detail = "";
+   uint err = start ? Scm.Start(ServiceName) : Scm.Stop(ServiceName);
+   if (err == 0) {
+    for (int i = 0; i < 40; i++) {
+     uint s = Scm.State(ServiceName, out _);
+     if (start ? s == Scm.RUNNING : s == Scm.STOPPED) { detail = start ? "zapret running" : "zapret stopped"; return true; }
+     if (start && s == Scm.STOPPED && i > 4) break;
+     Thread.Sleep(250);
+    }
+    detail = start ? "The zapret service did not stay running" : "The zapret service did not stop";
+    return false;
+   }
+   detail = new System.ComponentModel.Win32Exception((int)err).Message;
+   return false;
+  }
+
+  // ---------- elevated runs (parent side) ----------
+  public static async Task<(bool Ok, string Detail)> RunElevatedAsync(string[] args, Action onTick = null, CancellationToken ct = default) {
+   string id = Guid.NewGuid().ToString("N");
+   var psi = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
+   psi.ArgumentList.Add("--zapret"); psi.ArgumentList.Add(id);
+   foreach (var a in args) psi.ArgumentList.Add(a);
+   Process p;
+   try { p = Process.Start(psi); }
+   catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { return (false, "Cancelled at the admin prompt"); }
+   if (p == null) return (false, "Could not start the elevated helper");
+   while (!p.HasExited) {
+    try { await Task.Delay(700, ct); } catch (OperationCanceledException) { break; }
+    onTick?.Invoke();
+   }
+   onTick?.Invoke();
+   try {
+    using var doc = JsonDocument.Parse(File.ReadAllText(OpFile(id)));
+    var r = doc.RootElement;
+    bool ok = r.GetProperty("ok").GetBoolean();
+    string d = r.GetProperty("detail").GetString() ?? "";
+    try { File.Delete(OpFile(id)); } catch { }
+    return (ok, d);
+   } catch { return (false, $"The elevated helper ended without a result (exit {(p.HasExited ? p.ExitCode : -1)})"); }
+  }
+
+  public sealed class TestRow {
+   public string name { get; set; } = "";
+   public int ok { get; set; }
+   public int err { get; set; }
+   public string discord { get; set; } = "";
+   public string youtube { get; set; } = "";
+   public string google { get; set; } = "";
+   public string cloudflare { get; set; } = "";
+   public bool started { get; set; }
+   public List<string> failed { get; set; } = new();
+  }
+  public sealed class TestReport {
+   public string version { get; set; } = Version;
+   public string time { get; set; } = "";
+   public bool running { get; set; }
+   public int index { get; set; }
+   public int total { get; set; }
+   public string current { get; set; } = "";
+   public string ytMode { get; set; } = "";
+   public string gameMode { get; set; } = "";
+   public string best { get; set; } = "";
+   public List<TestRow> results { get; set; } = new();
+  }
+
+  public static TestReport ReadTests() {
+   try {
+    using var fs = new FileStream(TestFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    return JsonSerializer.Deserialize<TestReport>(fs);
+   } catch { return null; }
+  }
+
+  // ---------- elevated side: AiDns.exe --zapret <id> <verb> … ----------
+  public static int RunElevated(string[] args) {
+   string id = args.Length > 1 && Regex.IsMatch(args[1], "^[a-f0-9]{32}$") ? args[1] : null;
+   bool ok = false; string detail;
+   try {
+    if (id == null) throw new ArgumentException("bad operation id");
+    Directory.CreateDirectory(DataDir);
+    string verb = args.Length > 2 ? args[2] : "";
+    switch (verb) {
+     case "apply":   // apply <strategy> <ytMode> <gameMode> <autostart 0|1> [vpnRevive 0|1..45]
+      (ok, detail) = Apply(Arg(args, 3), Arg(args, 4), Arg(args, 5), Arg(args, 6) == "1", int.TryParse(Arg(args, 7), out int vr) ? vr : 0);
+      break;
+     case "start":
+      (ok, detail) = (ElevatedStartStop(true), "zapret running");
+      if (!ok) detail = "The zapret service did not start";
+      break;
+     case "stop":
+      (ok, detail) = (ElevatedStartStop(false), "zapret stopped");
+      if (!ok) detail = "The zapret service did not stop";
+      break;
+     case "autostart":
+      ok = Scm.SetStartType(ServiceName, Arg(args, 3) == "1" ? Scm.AUTO_START : Scm.DEMAND_START) == 0;
+      detail = ok ? (Arg(args, 3) == "1" ? "zapret starts with Windows" : "zapret starts only from AI DNS") : "Could not change the start type";
+      break;
+     case "remove":
+      (ok, detail) = Remove();
+      break;
+     case "test":     // test <ytMode> <gameMode> [strategy…]
+      (ok, detail) = Test(Arg(args, 3), Arg(args, 4), args.Skip(5).ToArray());
+      break;
+     case "adapterdns":  // adapterdns <ifIndex> <primary|dhcp> [alternate]
+      (ok, detail) = AdapterDns.ElevatedSet(Arg(args, 3), Arg(args, 4), Arg(args, 5));
+      break;
+     case "directdns":  // directdns <servers csv> <domains csv>
+      (ok, detail) = DirectApps.ElevatedApply(Arg(args, 3), Arg(args, 4));
+      break;
+     case "stopforeign":
+      StopForeign();
+      { string left = ForeignInstance(); ok = left == ""; detail = ok ? "The other zapret was stopped" : "Could not stop: " + left; }
+      break;
+     case "vpntest":  // vpntest <strategy> <ytMode> <gameMode> <targetsFile>
+      (ok, detail) = VpnTest(Arg(args, 3), Arg(args, 4), Arg(args, 5), Arg(args, 6));
+      break;
+     default: detail = "unknown verb"; break;
+    }
+   } catch (Exception ex) { detail = ex.Message; }
+   try { if (id != null) File.WriteAllText(OpFile(id), JsonSerializer.Serialize(new { ok, detail })); } catch { }
+   return ok ? 0 : 1;
+  }
+
+  static string Arg(string[] a, int i) => i < a.Length ? a[i] : "";
+
+  static void EnsureInstalled() {
+   string dir = InstallDir, marker = Path.Combine(dir, ".pack-sha256");
+   if (File.Exists(marker) && File.ReadAllText(marker).Trim() == ZipSha && File.Exists(Path.Combine(dir, "bin", "winws2.exe"))) return;
+   if (Scm.State(ServiceName, out _) == Scm.RUNNING) ElevatedStartStop(false);
+   Directory.CreateDirectory(dir);
+   using (var z = OpenPack()) {
+    foreach (var e in z.Entries) {
+     if (!e.FullName.StartsWith(Root, StringComparison.Ordinal) || string.IsNullOrEmpty(e.Name)) continue;
+     string rel = e.FullName.Substring(Root.Length);
+     if (!(rel.StartsWith("bin/") || rel.StartsWith("lua/") || rel.StartsWith("lists/"))) continue;   // no .bat/.ps1 on disk
+     string target = Path.GetFullPath(Path.Combine(dir, rel.Replace('/', '\\')));
+     if (!target.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+     Directory.CreateDirectory(Path.GetDirectoryName(target));
+     e.ExtractToFile(target, true);
+    }
+   }
+   using (var s = typeof(Zapret).Assembly.GetManifestResourceStream("engines.zapret.NOTICES"))
+    if (s != null) { using var f = File.Create(Path.Combine(dir, "THIRD-PARTY-NOTICES.txt")); s.CopyTo(f); }
+   // the user list files service.bat creates on first run (winws2 refuses missing lists)
+   string lists = Path.Combine(dir, "lists");
+   void Seed(string name, string text) { string p = Path.Combine(lists, name); if (!File.Exists(p)) File.WriteAllText(p, text); }
+   Seed("ipset-exclude-user.txt", "203.0.113.113/32\r\n");
+   Seed("list-general-user.txt", "# Never leave this file empty\r\ndomain.example.abc\r\n");
+   Seed("list-exclude-user.txt", "domain.example.abc\r\n");
+   File.WriteAllText(marker, ZipSha);
+  }
+
+  // Full image path without PROCESS_VM_READ: MainModule fails for our own service's winws2 (runs as SYSTEM), which made it look "foreign".
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, System.Text.StringBuilder buf, ref int size);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  static string ProcPath(Process p) {
+   try { string m = p.MainModule?.FileName; if (!string.IsNullOrEmpty(m)) return m; } catch { }
+   IntPtr h = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, p.Id);
+   if (h == IntPtr.Zero) return "";
+   try { var sb = new System.Text.StringBuilder(1024); int n = sb.Capacity; return QueryFullProcessImageName(h, 0, sb, ref n) ? sb.ToString(0, n) : ""; }
+   finally { CloseHandle(h); }
+  }
+
+  static void StopForeign() {
+   try { if (Scm.State("zapret", out _) == Scm.RUNNING) Scm.Stop("zapret"); } catch { }
+   int ours = Scm.Pid(ServiceName);
+   foreach (var p in Process.GetProcessesByName("winws").Concat(Process.GetProcessesByName("winws2"))) {
+    if (ours != 0 && p.Id == ours) continue;
+    string path = ProcPath(p);
+    if (path.StartsWith(InstallDir, StringComparison.OrdinalIgnoreCase)) continue;
+    try { p.Kill(); p.WaitForExit(3000); } catch { }
+   }
+  }
+
+  static void EnableTcpTimestamps() {
+   try {
+    var p = Process.Start(new ProcessStartInfo("netsh", "interface tcp set global timestamps=enabled") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+    p?.WaitForExit(5000);
+   } catch { }
+  }
+
+  static (bool, string) Apply(string strategy, string ytMode, string gameMode, bool autostart, int vpn) {
+   if (!IsStrategy(strategy)) return (false, "Unknown strategy: " + strategy);
+   if (vpn != 0 && VpnById(vpn) == null) return (false, "Unknown VPN revive strategy: " + vpn);
+   EnsureInstalled();
+   StopForeign();
+   EnableTcpTimestamps();
+   string exe = Path.Combine(InstallDir, "bin", "winws2.exe");
+   string cmd = "\"" + exe + "\" " + BuildArgs(strategy, ytMode, gameMode, InstallDir, vpn);
+   uint err = Scm.CreateOrUpdate(ServiceName, "AI DNS · zapret (Discord/YouTube)", cmd, autostart ? Scm.AUTO_START : Scm.DEMAND_START);
+   if (err != 0) return (false, "Service setup failed: " + new System.ComponentModel.Win32Exception((int)err).Message);
+   using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName, true)) {
+    k?.SetValue("AiDnsStrategy", strategy); k?.SetValue("AiDnsYoutubeWS", ytMode); k?.SetValue("AiDnsGameFilter", gameMode); k?.SetValue("AiDnsVpnRevive", vpn.ToString());
+    k?.SetValue("Description", "zapret2 DPI bypass for Discord and YouTube, managed by AI DNS");
+   }
+   if (!ElevatedStartStop(true)) return (false, $"winws2 did not stay running with {strategy}" + (vpn > 0 ? $" + VPN revive #{vpn}" : "") + " — try another strategy");
+   return (true, $"zapret running: {strategy}" + (vpn > 0 ? $" + VPN revive #{vpn}" : ""));
+  }
+
+  // Direct apps: keep a marked block of domains in list-exclude-user.txt; restart winws2 if it is running so it re-reads the list.
+  const string DirectBegin = "# AI DNS direct apps - begin", DirectEnd = "# AI DNS direct apps - end";
+  internal static string SetDirectExclusions(string[] domains) {
+   try {
+    string file = Path.Combine(InstallDir, "lists", "list-exclude-user.txt");
+    if (!File.Exists(file)) return "";
+    var keep = new List<string>(); bool inside = false;
+    foreach (var l in File.ReadAllLines(file)) {
+     if (l.Trim() == DirectBegin) { inside = true; continue; }
+     if (l.Trim() == DirectEnd) { inside = false; continue; }
+     if (!inside) keep.Add(l);
+    }
+    while (keep.Count > 0 && keep[^1].Trim() == "") keep.RemoveAt(keep.Count - 1);
+    if (keep.Count == 0) keep.Add("domain.example.abc");   // winws2 refuses an empty list
+    if (domains.Length > 0) { keep.Add(DirectBegin); keep.AddRange(domains); keep.Add(DirectEnd); }
+    string text = string.Join(Environment.NewLine, keep) + Environment.NewLine;
+    if (File.ReadAllText(file) == text) return "";
+    File.WriteAllText(file, text);
+    if (Scm.State(ServiceName, out _) == Scm.RUNNING) return ElevatedStartStop(true) ? "; zapret restarted and skips them" : "; zapret did not restart — start it again from the zapret page";
+    return "; zapret will skip them";
+   } catch (Exception ex) { return "; zapret list not updated: " + ex.Message; }
+  }
+
+  static bool ElevatedStartStop(bool start) {
+   uint s = Scm.State(ServiceName, out _);
+   if (s == 0) return !start;
+   if (!start && s == Scm.STOPPED) return true;
+   if (start && s == Scm.RUNNING) { Scm.Stop(ServiceName); WaitState(Scm.STOPPED, 8000); }
+   if (start) Scm.Start(ServiceName); else Scm.Stop(ServiceName);
+   bool ok = WaitState(start ? Scm.RUNNING : Scm.STOPPED, 8000);
+   if (ok && start) { Thread.Sleep(1200); ok = Scm.State(ServiceName, out _) == Scm.RUNNING; }   // died on bad args?
+   return ok;
+  }
+
+  static bool WaitState(uint want, int ms) {
+   var sw = Stopwatch.StartNew();
+   while (sw.ElapsedMilliseconds < ms) { if (Scm.State(ServiceName, out _) == want) return true; Thread.Sleep(200); }
+   return false;
+  }
+
+  static (bool, string) Remove() {
+   if (Scm.State(ServiceName, out _) != 0) { ElevatedStartStop(false); Scm.Delete(ServiceName); }
+   try { if (Directory.Exists(InstallDir)) Directory.Delete(InstallDir, true); } catch (Exception ex) { return (false, "Service removed; files left: " + ex.Message); }
+   return (true, "zapret removed");
+  }
+
+  // ---------- strategy test (elevated): every strategy as a hidden winws2 process, probed like the pack's tester ----------
+  static (bool, string) Test(string ytMode, string gameMode, string[] only) {
+   EnsureInstalled();
+   var list = (only.Length > 0 ? only.Where(IsStrategy) : StrategyNames()).ToList();
+   if (list.Count == 0) return (false, "No strategies to test");
+   bool wasRunning = Scm.State(ServiceName, out _) == Scm.RUNNING;
+   if (wasRunning) ElevatedStartStop(false);
+   StopForeign();
+   EnableTcpTimestamps();
+   var targets = Targets();
+   var report = new TestReport { running = true, total = list.Count, ytMode = ytMode, gameMode = gameMode, time = DateTime.Now.ToString("yyyy-MM-dd HH:mm") };
+   string bin = Path.Combine(InstallDir, "bin"), exe = Path.Combine(bin, "winws2.exe");
+   try {
+    for (int i = 0; i < list.Count; i++) {
+     report.index = i; report.current = list[i]; SaveReport(report);
+     var row = new TestRow { name = list[i] };
+     Process p = null;
+     try {
+      var psi = new ProcessStartInfo(exe, BuildArgs(list[i], ytMode, gameMode, InstallDir)) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = bin, RedirectStandardOutput = true, RedirectStandardError = true };
+      p = Process.Start(psi);
+      p.OutputDataReceived += (_, __) => { }; p.ErrorDataReceived += (_, __) => { };
+      p.BeginOutputReadLine(); p.BeginErrorReadLine();
+      Thread.Sleep(2500);
+      row.started = !p.HasExited;
+      if (row.started) Probe(targets, row);
+      else { row.err = targets.Count * 3; row.failed.Add("winws2 exited at start"); }
+     } catch (Exception ex) { row.failed.Add(ex.Message); }
+     finally { try { if (p != null && !p.HasExited) { p.Kill(); p.WaitForExit(3000); } } catch { } }
+     report.results.Add(row);
+     report.best = Best(report.results);
+     SaveReport(report);
+    }
+   } finally {
+    report.running = false; report.index = list.Count; report.current = "";
+    report.best = Best(report.results);
+    SaveReport(report);
+    if (wasRunning) ElevatedStartStop(true);
+   }
+   return (true, string.IsNullOrEmpty(report.best) ? "Test finished — no strategy passed" : $"Test finished — best: {report.best}");
+  }
+
+
+  // ---------- VPN revive auto test (elevated): current strategy alone, then + each Golden layer; TLS handshakes to VPN servers ----------
+  public static string VpnTestFile => Path.Combine(DataDir, "vpntests.json");
+  public sealed class VpnRow { public int id { get; set; } public string name { get; set; } = ""; public int ok { get; set; } public int total { get; set; } public bool started { get; set; } }
+  public sealed class VpnReport {
+   public string time { get; set; } = ""; public bool running { get; set; } public int index { get; set; } public int total { get; set; }
+   public int targets { get; set; } public int baseline { get; set; } = -1; public int best { get; set; } public string strategy { get; set; } = "";
+   public List<VpnRow> results { get; set; } = new();
+  }
+  public static VpnReport ReadVpnTests() {
+   try { using var fs = new FileStream(VpnTestFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return JsonSerializer.Deserialize<VpnReport>(fs); } catch { return null; }
+  }
+  static void SaveVpn(VpnReport r) { try { string tmp = VpnTestFile + ".tmp"; File.WriteAllText(tmp, JsonSerializer.Serialize(r)); File.Move(tmp, VpnTestFile, true); } catch { } }
+
+  static (bool, string) VpnTest(string strategy, string ytMode, string gameMode, string targetsFile) {
+   if (!IsStrategy(strategy)) return (false, "Unknown strategy: " + strategy);
+   var targets = new List<(string Host, int Port, string Sni)>();
+   try {
+    foreach (var l in File.ReadAllLines(targetsFile)) {
+     var f = l.Split(' ');
+     if (f.Length >= 2 && Regex.IsMatch(f[0], @"^[A-Za-z0-9.\-:\[\]]+$") && int.TryParse(f[1], out int port) && port > 0 && port < 65536)
+      targets.Add((f[0].Trim('[', ']'), port, f.Length > 2 ? f[2] : ""));
+     if (targets.Count >= 40) break;
+    }
+   } catch (Exception ex) { return (false, "Could not read the server list: " + ex.Message); }
+   if (targets.Count == 0) return (false, "No VPN servers to test — paste your configs or refresh the public list first");
+   EnsureInstalled();
+   bool wasRunning = Scm.State(ServiceName, out _) == Scm.RUNNING;
+   if (wasRunning) ElevatedStartStop(false);
+   StopForeign();
+   EnableTcpTimestamps();
+   var ids = new List<int> { 0 }; ids.AddRange(VpnStrategies().Select(v => v.Id));
+   var rep = new VpnReport { running = true, total = ids.Count, targets = targets.Count, strategy = strategy, time = DateTime.Now.ToString("yyyy-MM-dd HH:mm") };
+   string bin = Path.Combine(InstallDir, "bin"), exe = Path.Combine(bin, "winws2.exe");
+   try {
+    for (int i = 0; i < ids.Count; i++) {
+     rep.index = i; SaveVpn(rep);
+     var row = new VpnRow { id = ids[i], name = ids[i] == 0 ? "Off (no revive)" : VpnById(ids[i]).Name, total = targets.Count };
+     Process p = null;
+     try {
+      var psi = new ProcessStartInfo(exe, BuildArgs(strategy, ytMode, gameMode, InstallDir, ids[i])) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = bin, RedirectStandardOutput = true, RedirectStandardError = true };
+      p = Process.Start(psi);
+      p.OutputDataReceived += (_, __) => { }; p.ErrorDataReceived += (_, __) => { };
+      p.BeginOutputReadLine(); p.BeginErrorReadLine();
+      Thread.Sleep(2000);
+      row.started = !p.HasExited;
+      if (row.started) {
+       var tasks = targets.Select(t => HandshakeAsync(t.Host, t.Port, t.Sni)).ToArray();
+       Task.WaitAll(tasks, 15000);
+       row.ok = tasks.Count(t => t.IsCompletedSuccessfully && t.Result);
+      }
+     } catch { }
+     finally { try { if (p != null && !p.HasExited) { p.Kill(); p.WaitForExit(3000); } } catch { } }
+     rep.results.Add(row);
+     if (row.id == 0) rep.baseline = row.ok;
+     var top = rep.results.Where(r => r.id > 0 && r.started).OrderByDescending(r => r.ok).ThenBy(r => r.id).FirstOrDefault();
+     rep.best = top != null && top.ok > Math.Max(rep.baseline, 0) ? top.id : 0;
+     SaveVpn(rep);
+    }
+   } finally {
+    rep.running = false; rep.index = ids.Count; SaveVpn(rep);
+    if (wasRunning) ElevatedStartStop(true);
+   }
+   return (true, rep.best > 0 ? $"VPN test finished — best: #{rep.best}" : "VPN test finished — revive did not help, keep it Off");
+  }
+
+  static async Task<bool> HandshakeAsync(string host, int port, string sni) {
+   using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+   try {
+    using var tcp = new System.Net.Sockets.TcpClient();
+    await tcp.ConnectAsync(host, port, cts.Token);
+    using var ssl = new System.Net.Security.SslStream(tcp.GetStream(), false, (_, _, _, _) => true);
+    await ssl.AuthenticateAsClientAsync(new System.Net.Security.SslClientAuthenticationOptions {
+     TargetHost = string.IsNullOrWhiteSpace(sni) ? host : sni, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+     CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck }, cts.Token);
+    return true;
+   } catch { return false; }
+  }
+
+  static string Best(List<TestRow> rows) {
+   var good = rows.Where(r => r.started && r.ok > 0)
+    .OrderByDescending(r => r.ok)
+    .ThenBy(r => r.discord == "ok" ? 0 : r.discord == "partial" ? 1 : 2)
+    .ThenBy(r => r.name.Length).FirstOrDefault();
+   return good?.name ?? "";
+  }
+
+  static void SaveReport(TestReport r) {
+   try { string tmp = TestFile + ".tmp"; File.WriteAllText(tmp, JsonSerializer.Serialize(r)); File.Move(tmp, TestFile, true); } catch { }
+  }
+
+  static List<(string Key, string Url)> Targets() {
+   var list = new List<(string, string)>();
+   try {
+    foreach (var raw in ReadEntry("utils/targets.txt").Split('\n')) {
+     var m = Regex.Match(raw.Trim(), "^(\\w+)\\s*=\\s*\"(https?://[^\"]+)\"");
+     if (m.Success) list.Add((m.Groups[1].Value, m.Groups[2].Value));
+    }
+   } catch { }
+   if (list.Count == 0) list.AddRange(new[] { ("DiscordMain", "https://discord.com"), ("DiscordGateway", "https://gateway.discord.gg"), ("YouTubeWeb", "https://www.youtube.com"), ("GoogleMain", "https://www.google.com") });
+   return list;
+  }
+
+  // HTTP/1.1, TLS 1.2 and TLS 1.3 for every target, no proxy (the pack's tester uses curl -I --noproxy * the same way)
+  static void Probe(List<(string Key, string Url)> targets, TestRow row) {
+   var results = new System.Collections.Concurrent.ConcurrentBag<(string Key, bool Ok)>();
+   var tasks = new List<Task>();
+   foreach (var t in targets)
+    foreach (var proto in new[] { SslProtocols.None, SslProtocols.Tls12, SslProtocols.Tls13 })
+     tasks.Add(Task.Run(async () => results.Add((t.Key, await ProbeOne(t.Url, proto)))));
+   Task.WaitAll(tasks.ToArray(), 20000);
+   var all = results.ToList();
+   row.ok = all.Count(x => x.Ok); row.err = targets.Count * 3 - row.ok;
+   string Verdict(string prefix) {
+    var r = all.Where(x => x.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+    if (r.Count == 0) return "";
+    int ok = r.Count(x => x.Ok);
+    return ok == r.Count ? "ok" : ok == 0 ? "fail" : "partial";
+   }
+   row.discord = Verdict("Discord"); row.youtube = Verdict("YouTube"); row.google = Verdict("Google"); row.cloudflare = Verdict("Cloudflare");
+   row.failed = all.Where(x => !x.Ok).Select(x => x.Key).Distinct().ToList();
+  }
+
+  static async Task<bool> ProbeOne(string url, SslProtocols proto) {
+   try {
+    var h = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3), PooledConnectionLifetime = TimeSpan.Zero };
+    if (proto != SslProtocols.None) h.SslOptions.EnabledSslProtocols = proto;
+    using var c = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(6) };
+    using var req = new HttpRequestMessage(HttpMethod.Head, url) { Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact };
+    using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+    return true;   // any HTTP answer means the TLS session got through
+   } catch { return false; }
+  }
+ }
+
+ // Minimal Service Control Manager interop (sc.exe would need fragile binPath quoting).
+ internal static class Scm {
+  public const uint STOPPED = 1, START_PENDING = 2, STOP_PENDING = 3, RUNNING = 4;
+  public const uint AUTO_START = 2, DEMAND_START = 3;
+  const uint SC_MANAGER_CONNECT = 0x1, SC_MANAGER_ALL_ACCESS = 0xF003F, SERVICE_ALL_ACCESS = 0xF01FF;
+  const uint SERVICE_QUERY_CONFIG = 0x1, SERVICE_QUERY_STATUS = 0x4, SERVICE_START = 0x10, SERVICE_STOP = 0x20;
+  const uint SERVICE_WIN32_OWN_PROCESS = 0x10, SERVICE_ERROR_NORMAL = 1, SERVICE_NO_CHANGE = 0xFFFFFFFF;
+  // default service DACL, plus start (RP) / stop (WP) for interactive users
+  const string Sddl = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPWPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+
+  [StructLayout(LayoutKind.Sequential)] struct SERVICE_STATUS { public uint Type, State, Controls, Win32Exit, SpecificExit, CheckPoint, WaitHint; }
+  [StructLayout(LayoutKind.Sequential)] struct QUERY_SERVICE_CONFIG { public uint Type, StartType, ErrorControl; public IntPtr Bin, Group; public uint Tag; public IntPtr Deps, User, Display; }
+
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr OpenSCManager(string m, string db, uint access);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr OpenService(IntPtr scm, string name, uint access);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateService(IntPtr scm, string name, string display, uint access, uint type, uint start, uint err, string bin, string group, IntPtr tag, string deps, string user, string pwd);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ChangeServiceConfig(IntPtr svc, uint type, uint start, uint err, string bin, string group, IntPtr tag, string deps, string user, string pwd, string display);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool StartService(IntPtr svc, int n, string[] args);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool ControlService(IntPtr svc, uint ctl, ref SERVICE_STATUS st);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool QueryServiceStatus(IntPtr svc, ref SERVICE_STATUS st);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool QueryServiceConfig(IntPtr svc, IntPtr buf, uint size, out uint needed);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool DeleteService(IntPtr svc);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool CloseServiceHandle(IntPtr h);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetServiceObjectSecurity(IntPtr svc, uint info, IntPtr sd);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, uint rev, out IntPtr sd, out uint size);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr h);
+
+  static uint Err() => (uint)Marshal.GetLastWin32Error();
+
+  [StructLayout(LayoutKind.Sequential)] struct SERVICE_STATUS_PROCESS { public uint Type, State, Controls, Win32Exit, SpecificExit, CheckPoint, WaitHint, ProcessId, Flags; }
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool QueryServiceStatusEx(IntPtr svc, int level, ref SERVICE_STATUS_PROCESS buf, int size, out int needed);
+  // process id of a running service (0 if none); needs only SERVICE_QUERY_STATUS
+  public static int Pid(string name) {
+   IntPtr scm = OpenSCManager(null, null, SC_MANAGER_CONNECT); if (scm == IntPtr.Zero) return 0;
+   try {
+    IntPtr svc = OpenService(scm, name, SERVICE_QUERY_STATUS); if (svc == IntPtr.Zero) return 0;
+    try { var st = new SERVICE_STATUS_PROCESS(); return QueryServiceStatusEx(svc, 0, ref st, Marshal.SizeOf<SERVICE_STATUS_PROCESS>(), out _) ? (int)st.ProcessId : 0; }
+    finally { CloseServiceHandle(svc); }
+   } finally { CloseServiceHandle(scm); }
+  }
+
+  public static uint State(string name, out uint startType) {
+   startType = 0;
+   IntPtr scm = OpenSCManager(null, null, SC_MANAGER_CONNECT); if (scm == IntPtr.Zero) return 0;
+   try {
+    IntPtr svc = OpenService(scm, name, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG);
+    if (svc == IntPtr.Zero) svc = OpenService(scm, name, SERVICE_QUERY_STATUS);
+    if (svc == IntPtr.Zero) return 0;
+    try {
+     var st = new SERVICE_STATUS();
+     if (!QueryServiceStatus(svc, ref st)) return 0;
+     QueryServiceConfig(svc, IntPtr.Zero, 0, out uint need);
+     if (need > 0) {
+      IntPtr buf = Marshal.AllocHGlobal((int)need);
+      try { if (QueryServiceConfig(svc, buf, need, out _)) startType = Marshal.PtrToStructure<QUERY_SERVICE_CONFIG>(buf).StartType; }
+      finally { Marshal.FreeHGlobal(buf); }
+     }
+     return st.State;
+    } finally { CloseServiceHandle(svc); }
+   } finally { CloseServiceHandle(scm); }
+  }
+
+  static uint WithService(string name, uint access, Func<IntPtr, bool> act) {
+   IntPtr scm = OpenSCManager(null, null, SC_MANAGER_CONNECT); if (scm == IntPtr.Zero) return Err();
+   try {
+    IntPtr svc = OpenService(scm, name, access); if (svc == IntPtr.Zero) return Err();
+    try { return act(svc) ? 0 : Err(); } finally { CloseServiceHandle(svc); }
+   } finally { CloseServiceHandle(scm); }
+  }
+
+  public static uint Start(string name) {
+   uint e = WithService(name, SERVICE_START, s => StartService(s, 0, null));
+   return e == 1056 ? 0 : e;   // already running
+  }
+  public static uint Stop(string name) {
+   uint e = WithService(name, SERVICE_STOP, s => { var st = new SERVICE_STATUS(); return ControlService(s, 1, ref st); });
+   return e == 1062 ? 0 : e;   // not running
+  }
+  public static uint Delete(string name) => WithService(name, SERVICE_ALL_ACCESS, s => DeleteService(s));
+  public static uint SetStartType(string name, uint start) => WithService(name, SERVICE_ALL_ACCESS, s => ChangeServiceConfig(s, SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, null, null, IntPtr.Zero, null, null, null, null));
+
+  public static uint CreateOrUpdate(string name, string display, string binPath, uint start) {
+   IntPtr scm = OpenSCManager(null, null, SC_MANAGER_ALL_ACCESS); if (scm == IntPtr.Zero) return Err();
+   try {
+    IntPtr svc = OpenService(scm, name, SERVICE_ALL_ACCESS);
+    if (svc == IntPtr.Zero) {
+     svc = CreateService(scm, name, display, SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, start, SERVICE_ERROR_NORMAL, binPath, null, IntPtr.Zero, null, null, null);
+     if (svc == IntPtr.Zero) return Err();
+    } else if (!ChangeServiceConfig(svc, SERVICE_WIN32_OWN_PROCESS, start, SERVICE_ERROR_NORMAL, binPath, null, IntPtr.Zero, null, null, null, display)) {
+     uint e = Err(); CloseServiceHandle(svc); return e;
+    }
+    try {
+     if (ConvertStringSecurityDescriptorToSecurityDescriptor(Sddl, 1, out IntPtr sd, out _)) {
+      try { SetServiceObjectSecurity(svc, 4 /* DACL */, sd); } finally { LocalFree(sd); }
+     }
+     return 0;
+    } finally { CloseServiceHandle(svc); }
+   } finally { CloseServiceHandle(scm); }
+  }
+ }
+}

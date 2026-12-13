@@ -45,6 +45,11 @@ namespace AntigravityGeminiDns {
   // For people (the "Инфо" page): "1.0" for 1.0.0; a patch release shows all three parts.
   public static string Display=>DisplayOf(Version);
   public static string DisplayOf(string v){var p=(v??"").Split('.');return p.Length==3&&p[2]=="0"?p[0]+"."+p[1]:v;}
+  // Our own executable under any of its names: "AiDns" (staged/installed copies) or "AiDns-v1.8.0" (published builds).
+  public static bool IsOwnExeName(string nameWithoutExtension){
+   string n=(nameWithoutExtension??"").Trim();
+   return n.Equals("AiDns",StringComparison.OrdinalIgnoreCase)||n.StartsWith("AiDns-v",StringComparison.OrdinalIgnoreCase);
+  }
  }
  public static partial class AutostartHelper {
   const string RealKeyName=@"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -193,6 +198,7 @@ namespace AntigravityGeminiDns {
    var list=targets?.ToArray()??Array.Empty<string>();
    var hosts=list.Where(t=>!ProfileCatalog.IsSuffix(t)).ToList();
    if(hosts.Count==0)return TargetsOf(true,true,false);
+   var own=ServiceDnsProbe(hosts,list);if(own!=null)return own;
    // When browser Google scope (.google.com + .clients6.google.com + ...) is enabled without Gemini Desktop,
    // still probe Gemini web hosts so browser Gemini reachability is actually verified.
    if(HasGoogle(list)){
@@ -204,6 +210,15 @@ namespace AntigravityGeminiDns {
     if(!hosts.Contains("discord.com",StringComparer.OrdinalIgnoreCase))hosts.Add("discord.com");
    }
    return hosts.ToArray();
+  }
+  // Per-service DNS: hosts of a service that uses its own DNS are not the Bridge profile's to answer, so the profile is not checked on them.
+  static string[] ServiceDnsProbe(List<string> hosts,string[] list){
+   if(string.IsNullOrEmpty(ServiceDns.Spec))return null;
+   var all=new List<string>(hosts);
+   if(HasGoogle(list))foreach(string g in ProfileCatalog.BuiltIn.GeminiTargets??Array.Empty<string>())if(!all.Contains(g,StringComparer.OrdinalIgnoreCase))all.Add(g);
+   if(HasDiscord(list)&&!all.Contains("discord.com",StringComparer.OrdinalIgnoreCase))all.Add("discord.com");
+   var kept=all.Where(h=>!ServiceDns.OwnDns(h)).ToArray();
+   return kept.Length>0&&kept.Length<all.Count?kept:null;
   }
   public static bool HasCore(IEnumerable<string> targets)=>targets!=null&&ProfileCatalog.BuiltIn.Targets.Length>0&&ProfileCatalog.BuiltIn.Targets.All(g=>targets.Contains(g,StringComparer.OrdinalIgnoreCase));
   // A scope the engine and the native policy accept: a non-empty union of the catalog groups.
@@ -523,7 +538,7 @@ namespace AntigravityGeminiDns {
    // answers, route context) over the two pipes above instead of starting this exe again for every question.
    foreach(string a in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",prepared.Script("Engine.ps1"),"-Action",action,"-ExePath",prepared.ExePath,"-WriterVersion",AppInfo.Version,"-EngineService"})info.ArgumentList.Add(a);
    if(trust)info.ArgumentList.Add("-TrustProxy");if(plain)info.ArgumentList.Add("-Plain");if(repair&&action=="enable")info.ArgumentList.Add("-Repair");
-   if((action=="restore"&&KillSwitchEnabled)||action=="killswitch-on"){
+   if(((action=="restore"||action=="enable")&&KillSwitchEnabled)||action=="killswitch-on"){
     info.ArgumentList.Add("-KillSwitch");
     string ksPaths=string.Join("|",ClaudeGuard.DiscoverClaudeExecutables());
     if(!string.IsNullOrEmpty(ksPaths)){info.ArgumentList.Add("-KillSwitchPaths");info.ArgumentList.Add(ksPaths);}
@@ -545,6 +560,7 @@ namespace AntigravityGeminiDns {
    if(servers!=null&&servers.Length>0){info.ArgumentList.Add("-Servers");info.ArgumentList.Add(string.Join(",",servers));}
    info.ArgumentList.Add("-Template");info.ArgumentList.Add(template);
    if(!string.IsNullOrWhiteSpace(profileName)){info.ArgumentList.Add("-ProfileName");info.ArgumentList.Add(profileName);}
+   if(action=="enable"&&!string.IsNullOrEmpty(ServiceDns.Spec)){if(!ServiceDns.ValidSpec(ServiceDns.Spec))throw new ArgumentException("Invalid service DNS");info.ArgumentList.Add("-ServerOverrides");info.ArgumentList.Add(ServiceDns.Spec);}
    if(expectedRevision!=null){if(!System.Text.RegularExpressions.Regex.IsMatch(expectedRevision,"^[A-F0-9]{64}$")||expectedUntilMs==null)throw new ArgumentException("Invalid prepared native revision/window");info.ArgumentList.Add("-ExpectedRevision");info.ArgumentList.Add(expectedRevision);info.ArgumentList.Add("-ExpectedUntilMs");info.ArgumentList.Add(expectedUntilMs.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));}
    if(notAfterMs!=null){info.ArgumentList.Add("-NotAfterMs");info.ArgumentList.Add(notAfterMs.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));}
    if(expectedRevision!=null&&expectedRouteContext!=null){if(!System.Text.RegularExpressions.Regex.IsMatch(expectedRouteContext,"^[A-F0-9]{64}$"))throw new ArgumentException("Invalid prepared route context");info.ArgumentList.Add("-ExpectedRouteContext");info.ArgumentList.Add(expectedRouteContext);}
@@ -629,10 +645,12 @@ namespace AntigravityGeminiDns {
    string srvArg=servers!=null&&servers.Length>0?" --servers "+string.Join(",",servers):"";
    string tmplArg=!string.IsNullOrWhiteSpace(template)?" --template "+QuoteWin32Arg(template):"";
    string profArg=!string.IsNullOrWhiteSpace(profileName)?" --profile "+QuoteWin32Arg(profileName):"";
+   if(!ServiceDns.ValidSpec(ServiceDns.Spec))throw new ArgumentException("Invalid service DNS");
+   if(action=="enable"&&!string.IsNullOrEmpty(ServiceDns.Spec))profArg+=" --service-dns "+ServiceDns.Spec;
    string conflictArgs=conflictOptions==null?"":
     (conflictOptions.Stale?" --resolve-stale":"")+(conflictOptions.Nrpt?" --resolve-nrpt":"")+(conflictOptions.Hosts?" --resolve-hosts":"")+
     (conflictOptions.Doh?" --resolve-doh":"")+(conflictOptions.Firewall?" --resolve-firewall":"")+(conflictOptions.AltHosts?" --alt-hosts":"")+(conflictOptions.PermanentCleanup?" --permanent-cleanup":"");
-   return "--"+action+(trust?" --trust-proxy":"")+(plain?" --plain":"")+(repair&&action=="enable"?" --repair":"")+(action=="restore"&&KillSwitchEnabled?" --killswitch":"")+conflictArgs+(Gemini?" --gemini":"")+(Google?" --browser":"")+(EffectiveCore?"":" --no-core")+srvArg+tmplArg+profArg+
+   return "--"+action+(trust?" --trust-proxy":"")+(plain?" --plain":"")+(repair&&action=="enable"?" --repair":"")+((action=="restore"||action=="enable")?(KillSwitchEnabled?" --killswitch":" --no-killswitch"):"")+conflictArgs+(Gemini?" --gemini":"")+(Google?" --browser":"")+(EffectiveCore?"":" --no-core")+srvArg+tmplArg+profArg+
     (expectedRevision!=null?" --prepared-revision "+expectedRevision+" --prepared-until-ms "+expectedUntilMs.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)+(expectedRouteContext!=null?" --route-expected "+expectedRouteContext:""):"")+" --operation-id "+operationId+
     " --not-after-ms "+notAfter.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture)+
     (expectedRouteDestinations==null?"":" --route-destinations "+PreparedRouteArgument(expectedRevision,expectedRouteContext,expectedRouteDestinations));
@@ -685,7 +703,7 @@ namespace AntigravityGeminiDns {
      int childExit=p.ExitCode;
      // This code is emitted only by this executable before it can launch an engine.
      // The parent has just observed its exact child exit, even if the receipt store was unavailable.
-     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts")){
+     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off")){
       PendingElevation.Clear(id);
       return(1,JsonSerializer.Serialize(new{State="Not changed",Code="DURABLE_ADMISSION_FAILED",OperationId=id},JsonOptions));
      }
@@ -771,10 +789,10 @@ namespace AntigravityGeminiDns {
     if(revision<0||until<0||revision+1>=args.Length||until+1>=args.Length||args.Count(a=>a.StartsWith("--prepared-",StringComparison.OrdinalIgnoreCase))!=2||
      !System.Text.RegularExpressions.Regex.IsMatch(args[revision+1],"^[A-F0-9]{64}$")||!long.TryParse(args[until+1],out _)||
      args.Count(a=>a=="--enable"||a=="--restore"||a=="--resolve-conflicts"||a=="--rollback-conflicts")!=1)throw new ArgumentException("Prepared native mutation requires canonical revision and expiry");
-    var allowed=new[]{"--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--trust-proxy","--plain","--repair","--servers","--template","--profile","--operation-id","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations"};
+    var allowed=new[]{"--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--trust-proxy","--plain","--repair","--servers","--template","--profile","--operation-id","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations","--service-dns"};
     for(int i=0;i<args.Length;i++) {
      if(!allowed.Contains(args[i],StringComparer.Ordinal))throw new ArgumentException("Prepared native helper cannot mix other commands");
-     if(new[]{"--servers","--template","--profile","--operation-id","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations"}.Contains(args[i],StringComparer.Ordinal))i++;
+     if(new[]{"--servers","--template","--profile","--operation-id","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations","--service-dns"}.Contains(args[i],StringComparer.Ordinal))i++;
     }
    }
    if(args.Any(a=>a.StartsWith("--assisted-",StringComparison.OrdinalIgnoreCase))) {
@@ -818,7 +836,7 @@ namespace AntigravityGeminiDns {
    if(args.Contains("--help")||args.Contains("-h")||args.Contains("/?"))return;
    var knownFlags=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
     "--network","--route-context","--plain","--trust-proxy","--integration","--port53","--doctor","--policy-legacy-preview","--policy-direct-preview",
-    "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch",
+    "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch","--no-killswitch",
     "--autostart-status","--autostart-enable","--autostart-disable",
     "--benchmark","--no-history","--profiles-list","--verify-scripts","--version","--preflight","--codes-list","--repair","--minimized","--claude-cli","--cli","--desktop","--claude-desktop","--gemini-desktop","--gemini","--browser","--no-core"
 #if TESTS
@@ -827,7 +845,7 @@ namespace AntigravityGeminiDns {
    };
    if(args.Length==4&&args[0]=="--tls-probe")return;
    var knownValuedFlags=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
-    "--servers","--template","--profile","--probe-domain","--export-icon","--bootstrap","--policy-dry-run","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations",
+    "--servers","--template","--profile","--service-dns","--probe-domain","--export-icon","--bootstrap","--policy-dry-run","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations",
     "--attempts","--budget","--only","--bootstrap-resolvers","--export-scripts","--config-export","--config-import","--recovery-instructions","--post-update-cleanup"
 #if TESTS
     ,"--ui-smoke","--dpi","--benchmark-synthetic","--connect-synthetic","--bootstrap-synthetic","--alternative-synthetic","--health-synthetic"
@@ -926,10 +944,30 @@ namespace AntigravityGeminiDns {
    "--bootstrap-synthetic","--alternative-synthetic","--health-synthetic","--connect-synthetic","--catalog-contract-test","--all-contract-tests"};
   static bool IsTestStandCommand(string arg)=>Array.IndexOf(TestStandCommands,arg)>=0;
   [STAThread]public static int Main(string[] args) {
+   // hidden elevated zapret helper (install / switch / test): no console, no window, no single-instance lock
+   if(args.Length>1&&args[0]=="--zapret"){FileLog.Enabled=true;FileLog.Write("ZAPRET","INFO","elevated helper: "+string.Join(" ",args.Skip(2)));int zc=Zapret.RunElevated(args);FileLog.Write("ZAPRET",zc==0?"OK":"ERROR","elevated helper exit "+zc);return zc;}
 #if !TESTS
    if(args.Length>0&&!(args.Length==1&&args[0]=="--minimized")&&args[0]!="--apply-update"&&!args.Contains("--post-update-cleanup"))AttachCommandLineConsole();
 #endif
    Console.OutputEncoding=Encoding.UTF8;
+   // diagnostics: print the winws2 command line AI DNS builds for a bundled strategy (or "all"); changes nothing
+   if(args.Length>0&&args[0]=="--zapret-print"){
+    try{var list=args.Length>1&&args[1]!="all"?new System.Collections.Generic.List<string>{args[1]}:Zapret.StrategyNames();
+     foreach(var n in list)Console.WriteLine(n+"\t"+Zapret.BuildArgs(n,args.Length>2?args[2]:"ws-disorder",args.Length>3?args[3]:"off",Zapret.InstallDir,args.Length>4&&int.TryParse(args[4],out int zv)?zv:0));return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex.Message);return 1;}
+   }
+   if(args.Length>0&&args[0]=="--patch-scan"){   // diagnostic: what the patcher detects (paths, versions, state), English
+    L.En=true;
+    foreach(var st in PatchScanner.Scan(new PatchScanOptions()))Console.WriteLine($"{st.TargetId}	{st.State}	v{st.Version}	{st.TargetPath}	{st.Message}");
+    return 0;
+   }
+   if(args.Length>0&&args[0]=="--pub-check"){   // diagnostic: fetch + live-check public servers, print counts only (no links)
+    var r=PublicNodes.RefreshAsync(null,System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+    Console.WriteLine($"fetched={r.fetched} tested={r.tested} udpSkipped={r.skippedUdp} alive={r.alive.Count} tls={r.alive.Count(n=>n.check=="tls")} error={r.error}");
+    foreach(var kv in r.perSource)Console.WriteLine($"  source {kv.Key}: {kv.Value}");
+    foreach(var n in r.alive.Take(10))Console.WriteLine($"  {n.ms,5} ms  {n.proto}+{n.security}  {n.check}  {n.source}");
+    return 0;
+   }
    if(args.Length>0&&args[0]=="--network-worker")return NetworkWorker.Run(args);
    if(args.Length>0&&args[0]=="--apply-update")return UpdateChecker.RunApplyUpdateCli(args);
 #if !TESTS
@@ -989,6 +1027,7 @@ namespace AntigravityGeminiDns {
    if(args.Any(x=>string.Equals(x,"--cli",StringComparison.OrdinalIgnoreCase)||string.Equals(x,"--claude-cli",StringComparison.OrdinalIgnoreCase))){Core=true;Cli=true;args=args.Where(x=>!string.Equals(x,"--cli",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x,"--claude-cli",StringComparison.OrdinalIgnoreCase)).ToArray();}
    if(args.Any(x=>string.Equals(x,"--desktop",StringComparison.OrdinalIgnoreCase)||string.Equals(x,"--claude-desktop",StringComparison.OrdinalIgnoreCase)||string.Equals(x,"--gemini",StringComparison.OrdinalIgnoreCase)||string.Equals(x,"--gemini-desktop",StringComparison.OrdinalIgnoreCase))){Gemini=true;args=args.Where(x=>!string.Equals(x,"--desktop",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x,"--claude-desktop",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x,"--gemini",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x,"--gemini-desktop",StringComparison.OrdinalIgnoreCase)).ToArray();}
    if(args.Any(x=>string.Equals(x,"--killswitch",StringComparison.OrdinalIgnoreCase))){KillSwitchEnabled=true;args=args.Where(x=>!string.Equals(x,"--killswitch",StringComparison.OrdinalIgnoreCase)).ToArray();}
+   if(args.Any(x=>string.Equals(x,"--no-killswitch",StringComparison.OrdinalIgnoreCase))){KillSwitchEnabled=false;args=args.Where(x=>!string.Equals(x,"--no-killswitch",StringComparison.OrdinalIgnoreCase)).ToArray();}
    if(args.Any(x=>string.Equals(x,"--browser",StringComparison.OrdinalIgnoreCase))){Google=true;args=args.Where(x=>!string.Equals(x,"--browser",StringComparison.OrdinalIgnoreCase)).ToArray();}
    bool openingWindow=false;
    try {
@@ -1262,6 +1301,7 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     string action=args.Contains("--diagnose")||args.Contains("--export-report")?"diagnose":args.Contains("--enable")?"enable":args.Contains("--restore")?"restore":args.Contains("--resolve-conflicts")?"resolve-conflicts":args.Contains("--rollback-conflicts")?"rollback-conflicts":args.Contains("--killswitch-on")?"killswitch-on":args.Contains("--killswitch-off")?"killswitch-off":args.Contains("--status")?"status":null;
     if(action!=null) {
      var netArgs=ParseNetworkArgs(args);
+     {int sd=Array.IndexOf(args,"--service-dns");if(sd>=0){string v=sd+1<args.Length?args[sd+1]:"";if(action!="enable"||!ServiceDns.ValidSpec(v))throw new ArgumentException("--service-dns requires enable and a valid value");ServiceDns.Spec=v;}}
      string profName=args.Contains("--profile")&&Array.IndexOf(args,"--profile")+1<args.Length?args[Array.IndexOf(args,"--profile")+1]:null;
      bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off";
      var conflictOpts=action=="resolve-conflicts"||action=="rollback-conflicts"?new ConflictActionOptions{
@@ -1290,7 +1330,6 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
       Console.WriteLine(refusal);return 1;
      }
      if(mutation&&notAfter!=null&&DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()>notAfter&&!IsAdmin()){Console.WriteLine("{\"Code\":\"ELEVATION_EXPIRED\"}");return 1;}
-     if(action=="killswitch-on")ClaudeGuard.CloseRunningClaude();
      if(mutation&&!IsAdmin()){
       // no UAC prompt and no mutation while CIM/WMI does not answer.
       var guard=Recovery.CheckCimAsync(netArgs.Servers,netArgs.Template,profName,default).GetAwaiter().GetResult();
@@ -1316,9 +1355,26 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     if(args.Length>0){throw new ArgumentException("Unknown CLI command or arguments: "+string.Join(" ",args));}
     openingWindow=true;
     FreeConsole();
-    // A separately versioned candidate must open its own window instead of silently focusing the older release.
-    string copyIdentity=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(Environment.ProcessPath??AppContext.BaseDirectory).ToUpperInvariant()))).Substring(0,16);
-    string uiInstance=AppInfo.Version+"-"+copyIdentity+(catalogUiIdentity==null?"":"-catalog-"+catalogUiIdentity);
+    // Single-instance across all versions: if an older build from another folder is still running in tray, close it so versions never stack.
+    string selfExe=Path.GetFullPath(Environment.ProcessPath??"");
+    if(!string.IsNullOrWhiteSpace(selfExe)&&catalogUiIdentity==null){
+     int selfPid=Environment.ProcessId;
+     // published builds are named AiDns-v<version>.exe, so match every AiDns* process, not just "AiDns"
+     foreach(var p in Process.GetProcesses().Where(x=>{try{return AppInfo.IsOwnExeName(x.ProcessName);}catch{return false;}})){
+      using(p){
+       try{
+        if(p.Id==selfPid)continue;
+        string otherPath=null;try{otherPath=p.MainModule?.FileName;}catch{}
+        if(!string.IsNullOrWhiteSpace(otherPath)&&!string.Equals(Path.GetFullPath(otherPath),selfExe,StringComparison.OrdinalIgnoreCase)){
+         // CloseMainWindow only hides a close-to-tray window, so an instance that is still alive after the grace period is killed.
+         try{p.CloseMainWindow();}catch{}
+         try{if(!p.WaitForExit(1500)){p.Kill();p.WaitForExit(3000);}}catch{try{p.Kill();}catch{}}
+        }
+       }catch{}
+      }
+     }
+    }
+    string uiInstance="shared"+(catalogUiIdentity==null?"":"-catalog-"+catalogUiIdentity);
     // Create the signal before publishing the first instance via its mutex. An early duplicate
     // can then signal it while the first window is still being constructed.
     EventWaitHandle showEvent;
@@ -1337,7 +1393,17 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
       // Judge the previous window session, then mark this one as running.
       CrashGuard.Start();
       bool abortedBusy=false;
-      using(var form=new MainForm(startHidden:minimized)){form.RegisterShowEvent(showEvent);Application.Run(form);abortedBusy=form.AbortedBusyOnClose;}
+      if(WebUiForm.CanUseWebView2()){
+       FileLog.Enabled=true;
+       FileLog.Write("APP","INFO",$"===== AI DNS v{AppInfo.Version} session start · PID {Environment.ProcessId} · {Environment.OSVersion.VersionString} · admin={IsAdmin()} · exe={Environment.ProcessPath} =====");
+       Application.ThreadException+=(s,e)=>FileLog.Exception("APP","UI thread",e.Exception);
+       AppDomain.CurrentDomain.UnhandledException+=(s,e)=>{if(e.ExceptionObject is Exception ex)FileLog.Exception("APP","unhandled",ex);};
+       TaskScheduler.UnobservedTaskException+=(s,e)=>FileLog.Exception("APP","unobserved task",e.Exception);
+       using(var webForm=new WebUiForm(startHidden:minimized)){webForm.RegisterShowEvent(showEvent);Application.Run(webForm);}
+       FileLog.Write("APP","INFO","===== session end (clean exit) =====");
+      }else{
+       using(var form=new MainForm(startHidden:minimized)){form.RegisterShowEvent(showEvent);Application.Run(form);abortedBusy=form.AbortedBusyOnClose;}
+      }
       if(!abortedBusy)CrashGuard.MarkClean();
      }
     }

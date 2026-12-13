@@ -13,7 +13,8 @@ namespace AntigravityGeminiDns {
   AntigravityIde,
   CliAgy,
   ClaudeCli,
-  ClaudeDesktop
+  ClaudeDesktop,
+  Cline
  }
 
  public enum PatchState {
@@ -115,7 +116,8 @@ namespace AntigravityGeminiDns {
    new PatchTargetDescriptor(PatchTargetId.AntigravityIde, "AG IDE", @"resources\app\out\main.js", true),
    new PatchTargetDescriptor(PatchTargetId.CliAgy, "CLI (agy)", "agy.exe", false),
    new PatchTargetDescriptor(PatchTargetId.ClaudeCli, "Claude CLI", @".claude\settings.json", true),
-   new PatchTargetDescriptor(PatchTargetId.ClaudeDesktop, "Claude Desktop", @"Claude\claude_desktop_config.json", true)
+   new PatchTargetDescriptor(PatchTargetId.ClaudeDesktop, "Claude Desktop", @"Claude\claude_desktop_config.json", true),
+   new PatchTargetDescriptor(PatchTargetId.Cline, "Cline", @".cline\data\settings\global-settings.json", true)
   );
 
   public static PatchTargetDescriptor Get(PatchTargetId id) {
@@ -153,6 +155,9 @@ namespace AntigravityGeminiDns {
     case "claudedesktop":
     case "claude-desktop":
      id = PatchTargetId.ClaudeDesktop;
+     return true;
+    case "cline":
+     id = PatchTargetId.Cline;
      return true;
     default:
      return false;
@@ -323,8 +328,8 @@ namespace AntigravityGeminiDns {
     TargetId: PatchTargetId.Antigravity,
     DisplayName: "x64 · Обход региона (language_server)",
     Description: "Обход регионального ограничения клиента Antigravity (x64).",
-    MinVersion: "2.15.0",
-    MaxVersion: "2.99.99",
+    MinVersion: "",   // any version: the byte/text anchor below is the safety check (must match exactly)
+    MaxVersion: "",
     Kind: PatchKind.BinaryFixedLength,
     ByteSites: ImmutableArray.Create(
      new PatchByteSite(
@@ -338,7 +343,31 @@ namespace AntigravityGeminiDns {
      )
     ),
     TextReplacements: ImmutableArray<PatchTextReplacement>.Empty,
-    RequiresVerifiedBuild: true,
+    RequiresVerifiedBuild: false,
+    IsBuiltIn: true
+   ),
+   new PatchRule(
+    Id: "antigravity-ls-region-x64-v2",
+    TargetId: PatchTargetId.Antigravity,
+    DisplayName: "x64 \u00b7 \u041e\u0431\u0445\u043e\u0434 \u0440\u0435\u0433\u0438\u043e\u043d\u0430 (language_server, 2.40+)",
+    Description: "\u041e\u0431\u0445\u043e\u0434 \u0440\u0435\u0433\u0438\u043e\u043d\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0438\u044f \u043a\u043b\u0438\u0435\u043d\u0442\u0430 Antigravity (x64, \u0441\u0431\u043e\u0440\u043a\u0438 \u0441 disp32 \u0441\u043c\u0435\u0449\u0435\u043d\u0438\u0435\u043c).",
+    MinVersion: "",   // any version: the byte anchor below is the safety check (must match exactly)
+    MaxVersion: "",
+    Kind: PatchKind.BinaryFixedLength,
+    ByteSites: ImmutableArray.Create(
+     new PatchByteSite(
+      SiteId: "ls-region-gate-x64-disp32",
+      // same PersonalAuthValidator.Validate gate; 2.40 widened the following mov's stack displacement to disp32
+      PatternHex: "80 78 08 00 74 ?? 48 8B ?? 24 ?? ?? ?? ?? 48 89 ?? 60",
+      PatchOffset: 0,
+      ExpectedOriginalHex: "80 78 08 00 74 ??",
+      ReplacementHex: "C6 40 08 01 90 90",
+      AllowMultiple: false,
+      Architecture: "x64"
+     )
+    ),
+    TextReplacements: ImmutableArray<PatchTextReplacement>.Empty,
+    RequiresVerifiedBuild: false,
     IsBuiltIn: true
    ),
    new PatchRule(
@@ -346,8 +375,8 @@ namespace AntigravityGeminiDns {
     TargetId: PatchTargetId.AntigravityIde,
     DisplayName: "JS · Обход региона (main.js)",
     Description: "Обход регионального флага в main.js Antigravity IDE.",
-    MinVersion: "2.5.5",
-    MaxVersion: "2.99.99",
+    MinVersion: "",   // any version: the byte/text anchor below is the safety check (must match exactly)
+    MaxVersion: "",
     Kind: PatchKind.TextReplace,
     ByteSites: ImmutableArray<PatchByteSite>.Empty,
     TextReplacements: ImmutableArray.Create(
@@ -360,7 +389,7 @@ namespace AntigravityGeminiDns {
       PatchedMarker: "resetIsTierGCPTos(),true"
      )
     ),
-    RequiresVerifiedBuild: true,
+    RequiresVerifiedBuild: false,
     IsBuiltIn: true
    ),
    new PatchRule(
@@ -368,8 +397,8 @@ namespace AntigravityGeminiDns {
     TargetId: PatchTargetId.CliAgy,
     DisplayName: "x64 · Экран региона (agy)",
     Description: "Снятие регионального экрана Eligibility Check в agy.exe (x64).",
-    MinVersion: "1.0.0",
-    MaxVersion: "1.99.99",
+    MinVersion: "",   // any version: the byte/text anchor below is the safety check (must match exactly)
+    MaxVersion: "",
     Kind: PatchKind.BinaryFixedLength,
     ByteSites: ImmutableArray.Create(
      new PatchByteSite(
@@ -383,7 +412,7 @@ namespace AntigravityGeminiDns {
      )
     ),
     TextReplacements: ImmutableArray<PatchTextReplacement>.Empty,
-    RequiresVerifiedBuild: true,
+    RequiresVerifiedBuild: false,
     IsBuiltIn: true
    ),
    new PatchRule(
@@ -415,6 +444,22 @@ namespace AntigravityGeminiDns {
     TextReplacements: ImmutableArray.Create(
      new PatchTextReplacement("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "", "1", false, false, null),
      new PatchTextReplacement("DISABLE_TELEMETRY", "", "1", false, false, null)
+    ),
+    RequiresVerifiedBuild: true,
+    IsBuiltIn: true
+   ),
+   new PatchRule(
+    Id: "cline-privacy-optout",
+    TargetId: PatchTargetId.Cline,
+    DisplayName: "JSON · Privacy & Telemetry (global-settings.json)",
+    Description: "Отключает телеметрию Cline (настольное приложение и CLI): telemetryOptOut = true.",
+    MinVersion: "1.0.0",
+    MaxVersion: "99.99.99",
+    Kind: PatchKind.JsonEnvMerge,
+    ByteSites: ImmutableArray<PatchByteSite>.Empty,
+    TextReplacements: ImmutableArray.Create(
+     // "/" prefix = top-level key (not env); "true"/"false" are written as JSON booleans
+     new PatchTextReplacement("/telemetryOptOut", "", "true", false, false, null)
     ),
     RequiresVerifiedBuild: true,
     IsBuiltIn: true

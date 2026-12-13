@@ -27,7 +27,7 @@ namespace AntigravityGeminiDns {
    }
   }
 
-  static string FindFromShortcuts(params string[] keywords) {
+  internal static string FindFromShortcuts(params string[] keywords) {
    var dirs=new[]{
     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Microsoft\Windows\Start Menu\Programs"),
     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),@"Microsoft\Windows\Start Menu\Programs"),
@@ -59,7 +59,7 @@ namespace AntigravityGeminiDns {
    }catch{return null;}
   }
 
-  static string FindFromUninstallRegistry(params string[] keywords) {
+  internal static string FindFromUninstallRegistry(params string[] keywords) {
    foreach(var root in new[]{Registry.CurrentUser,Registry.LocalMachine}) {
     foreach(var sub in new[]{@"Software\Microsoft\Windows\CurrentVersion\Uninstall",@"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"}) {
      try {
@@ -101,14 +101,65 @@ namespace AntigravityGeminiDns {
    return null;
   }
 
+  // Antigravity 2.x (the agentic desktop app) and Antigravity IDE (the VS Code fork, which 1.x installers also shipped as
+  // "Antigravity.exe") can sit side by side. Prefer the desktop app; fall back to the IDE only when no app is installed.
+  internal static bool IsAntigravityIde(string exe) {
+   if(string.IsNullOrWhiteSpace(exe))return false;
+   string dir=Path.GetDirectoryName(exe)??"";
+   if(Path.GetFileNameWithoutExtension(exe).IndexOf("IDE",StringComparison.OrdinalIgnoreCase)>=0)return true;
+   if(Path.GetFileName(dir).IndexOf("IDE",StringComparison.OrdinalIgnoreCase)>=0)return true;
+   // VS Code forks keep resources\app\product.json; the desktop app is a plain Electron app.asar
+   if(File.Exists(Path.Combine(dir,"resources","app","product.json")))return true;
+   try{var d=FileVersionInfo.GetVersionInfo(exe);if((d.ProductName??"").IndexOf("IDE",StringComparison.OrdinalIgnoreCase)>=0)return true;}catch{}
+   return false;
+  }
+
+  internal static string FindAntigravityAppExe() {
+   string localApp=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+   string pf=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+   string pf86=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+   var cands=new List<string>();
+   void Add(string p){if(!string.IsNullOrWhiteSpace(p)&&File.Exists(p)&&!cands.Contains(p,StringComparer.OrdinalIgnoreCase))cands.Add(p);}
+   foreach(var root in new[]{Path.Combine(localApp,"Programs"),pf,pf86,Path.Combine(localApp,"Programs","Google"),Path.Combine(pf,"Google")}){
+    if(string.IsNullOrEmpty(root)||!Directory.Exists(root))continue;
+    try{foreach(var d in Directory.EnumerateDirectories(root,"Antigravity*")){Add(Path.Combine(d,"Antigravity.exe"));Add(Path.Combine(d,"Antigravity IDE.exe"));}}catch{}
+   }
+   try{foreach(var p in Process.GetProcessesByName("Antigravity")){using(p){try{Add(p.MainModule?.FileName);}catch{}}}}catch{}
+   if(!cands.Any(c=>!IsAntigravityIde(c))){
+    Add(FindFromUninstallRegistryWhere(n=>n.StartsWith("Antigravity",StringComparison.OrdinalIgnoreCase)&&n.IndexOf("IDE",StringComparison.OrdinalIgnoreCase)<0));
+    Add(FindFromShortcuts("Antigravity"));
+    Add(FindFromUninstallRegistry("Antigravity"));
+   }
+   return cands.FirstOrDefault(c=>!IsAntigravityIde(c))??cands.FirstOrDefault();
+  }
+
+  static string FindFromUninstallRegistryWhere(Func<string,bool> match) {
+   foreach(var root in new[]{Registry.CurrentUser,Registry.LocalMachine}) {
+    foreach(var sub in new[]{@"Software\Microsoft\Windows\CurrentVersion\Uninstall",@"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"}) {
+     try {
+      using var key=root.OpenSubKey(sub,false);
+      if(key==null)continue;
+      foreach(var name in key.GetSubKeyNames()) {
+       using var e=key.OpenSubKey(name,false);
+       string disp=e?.GetValue("DisplayName") as string;
+       if(string.IsNullOrWhiteSpace(disp)||!match(disp))continue;
+       string loc=(e.GetValue("InstallLocation") as string??"").Trim().Trim('"');
+       if(loc.Length>0){string x=Path.Combine(loc,"Antigravity.exe");if(File.Exists(x))return x;}
+       string icon=(e.GetValue("DisplayIcon") as string??"").Split(',')[0].Trim().Trim('"');
+       if(icon.Length>0){string x=Path.Combine(Path.GetDirectoryName(icon)??"","Antigravity.exe");if(File.Exists(x))return x;}
+      }
+     }catch{}
+    }
+   }
+   return null;
+  }
+
   internal static string FindBuiltInExe(int slot,IEnumerable<string> selectedBrowsers,IBrowserEnv env) {
    string localApp=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
    string progFiles=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
    try {
     if(slot==0) {
-     foreach(var c in new[]{Path.Combine(localApp,@"Programs\Antigravity\Antigravity.exe"),Path.Combine(localApp,@"Programs\Antigravity IDE\Antigravity IDE.exe")})
-      if(File.Exists(c))return c;
-     return FindRunningProcessExe("Antigravity")??FindFromUninstallRegistry("Antigravity")??FindFromShortcuts("Antigravity");
+     return FindAntigravityAppExe();
     }else if(slot==1) {
      foreach(var c in ClaudeGuard.DiscoverClaudeExecutables())
       if(c.IndexOf("AnthropicClaude",StringComparison.OrdinalIgnoreCase)>=0

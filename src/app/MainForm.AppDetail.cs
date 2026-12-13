@@ -491,7 +491,7 @@ namespace AntigravityGeminiDns {
     if(activeCustomApp!=null){exe=activeCustomApp.ExePath;}
     else if(exe==null){
      if(appDetailIndex==0){
-      foreach(var c in new[]{Path.Combine(localApp,@"Programs\Antigravity\Antigravity.exe"),Path.Combine(localApp,@"Programs\Antigravity IDE\Antigravity IDE.exe")}){if(File.Exists(c)){exe=c;break;}}
+      exe=AppIcons.FindAntigravityAppExe();
      }else if(appDetailIndex==1){
       exe=AppIcons.FindBuiltInExe(1,null,null);
      }else if(appDetailIndex==2){

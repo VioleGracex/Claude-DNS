@@ -3,10 +3,10 @@
   "default": "luma.dagami.ru",
   "targets": ["api.anthropic.com", "platform.claude.com", "claude.ai", "daily-cloudcode-pa.googleapis.com", "generativelanguage.googleapis.com"],
   "geminiTargets": ["claude.com", "sso.claude.com", "assets-proxy.anthropic.com"],
-  "googleTargets": [".anthropic.com", ".claude.ai", ".claude.com", ".claudeusercontent.com", ".google.com", ".googleapis.com", ".gstatic.com", ".googleusercontent.com"],
+  "googleTargets": [".anthropic.com", ".claude.ai", ".claude.com", ".claudeusercontent.com", ".google.com", ".googleapis.com", ".gstatic.com", ".googleusercontent.com", ".openai.com", ".chatgpt.com", ".oaistatic.com", ".oaiusercontent.com"],
   "discordTargets": [".discord.com", ".discord.gg", ".discordapp.com", ".discordapp.net", ".discord.media"],
-  "version": "2026.12.04.2-unified",
-  "updated": "2026-12-04",
+  "version": "2026.12.09.1-unified",
+  "updated": "2026-12-09",
   "policy": "A server IP is pinned only after: (1) the host name resolved identically by the system resolver and public DoH cross-checks, (2) TLS on the provider NAME validated with the default certificate chain, (3) an RFC 8484 DoH query was answered. Enabling the bridge still runs the full preflight (DoH + TLS to the answer IP for all active Claude/Anthropic and Antigravity domains) and refuses on failure.",
   "profiles": [
     {
@@ -281,7 +281,6 @@
       "template": "https://cf.dns-ai.ru/dns-query",
       "servers": ["104.21.82.125", "172.67.157.232"],
       "reserve": false,
-      "experimental": true,
       "origin": "added 2026-12-01 (Cloudflare-fronted DNS-AI mirror; both IPs passed DoH HTTP/2 127ms + SNI proxy 31.31.207.68 + TLS OK for Core + gemini.google.com)",
       "bootstrap": {
         "date": "2026-12-01",
@@ -464,7 +463,7 @@
       "id": "sync.bezmezhau.com", "slot": "P16", "aliases": ["bezmezhau-sync"],
       "template": "https://sync.bezmezhau.com/dns-query",
       "servers": ["178.18.158.197"],
-      "reserve": true,
+      "reserve": false,
       "origin": "added 2026-12-01 (official Bezmezhau RF endpoint; 178.18.158.197 passed DoH HTTP/2 233ms + independent SNI proxies 46.183.16.7/185.236.10.57 + TLS OK on all 4 targets)",
       "bootstrap": {
         "date": "2026-12-01",
@@ -989,6 +988,175 @@
         "historicalReferences": [],
         "limits": [
           "Probe host observed timeout/EOF on 2026-12-01; requires local network measurement.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "lunemi.ru",
+      "slot": "P25",
+      "aliases": [
+        "lunemi"
+      ],
+      "template": "https://lunemi.ru/dns-query",
+      "servers": [
+        "2.26.229.27"
+      ],
+      "reserve": false,
+      "origin": "added 2026-12-09 (free public SmartDNS from 4PDA; 2.26.229.27 passed DoH ~120ms + SNI proxy 2.26.229.27 + TLS OK on api.anthropic.com, claude.ai and both Antigravity/Gemini targets)",
+      "bootstrap": {
+        "date": "2026-12-09",
+        "resolved": [
+          "2.26.229.27"
+        ],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-09",
+        "pinned": [
+          "2.26.229.27"
+        ],
+        "excluded": [],
+        "tls": "CN=lunemi.ru, TLS1.3, TLS_OK",
+        "replaced": []
+      },
+      "note": "Бесплатный SmartDNS (lunemi.ru, 4PDA, декабрь 2026). 2026-12-09 адрес 2.26.229.27 прошёл DoH + SNI-прокси (2.26.229.27) + TLS OK для Claude и Antigravity/Gemini.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Lunemi SmartDNS (4PDA community listing)",
+        "reviewedOn": "2026-12-09",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://lunemi.ru/",
+            "retrievedOn": "2026-12-09",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Free public DoH endpoint https://lunemi.ru/dns-query (listed on 4PDA, December 2026).",
+            "endpoint": "https://lunemi.ru/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Single IPv4 for both DoH and SNI proxy; new operator with short track record.",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "api.magicinfo.art",
+      "slot": "P26",
+      "aliases": [
+        "magicinfo"
+      ],
+      "template": "https://api.magicinfo.art/dns-query",
+      "servers": [
+        "217.144.190.216",
+        "109.120.187.249"
+      ],
+      "reserve": false,
+      "origin": "added 2026-12-09 (MagicDNS alternate domain, not blocked like dns.magicdns.ru; both IPs passed DoH ~115-150ms + SNI proxy (same IP) + TLS OK on all 4 Claude/Antigravity/Gemini targets)",
+      "bootstrap": {
+        "date": "2026-12-09",
+        "resolved": [
+          "217.144.190.216",
+          "109.120.187.249"
+        ],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-09",
+        "pinned": [
+          "217.144.190.216",
+          "109.120.187.249"
+        ],
+        "excluded": [],
+        "tls": "CN=api.magicinfo.art, TLS1.3, TLS_OK",
+        "replaced": []
+      },
+      "note": "Альтернативный домен MagicDNS (обходит блокировку dns.magicdns.ru у провайдера). 2026-12-09 оба адреса (217.144.190.216, 109.120.187.249) прошли DoH + SNI-прокси + TLS OK для Claude и Antigravity/Gemini.",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "MagicDNS alternate endpoint (magicdns.ru operator)",
+        "reviewedOn": "2026-12-09",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://api.magicinfo.art/",
+            "retrievedOn": "2026-12-09",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Alternate DoH domain https://api.magicinfo.art/dns-query for MagicDNS.",
+            "endpoint": "https://api.magicinfo.art/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Same operator group as dns.magicdns.ru (and dagami.ru endpoints).",
+          "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
+        ]
+      }
+    },
+    {
+      "id": "dns.geodema.love",
+      "slot": "P27",
+      "aliases": [
+        "geodema"
+      ],
+      "template": "https://dns.geodema.love/dns-query",
+      "servers": [
+        "2.27.169.10",
+        "2.27.169.11"
+      ],
+      "reserve": true,
+      "origin": "added 2026-12-09 (Geodema free tier; both IPs passed DoH ~145ms + SNI proxy (same IP) + TLS OK for api.anthropic.com and claude.ai; Google/Gemini names return direct Google IPs)",
+      "bootstrap": {
+        "date": "2026-12-09",
+        "resolved": [
+          "2.27.169.10",
+          "2.27.169.11"
+        ],
+        "crossCheck": "system resolver + Cloudflare/Google DoH + read-only DoH/TLS probe 2026-12-09",
+        "pinned": [
+          "2.27.169.10",
+          "2.27.169.11"
+        ],
+        "excluded": [],
+        "tls": "CN=dns.geodema.love, TLS1.3, TLS_OK",
+        "replaced": []
+      },
+      "note": "Geodema (бесплатный уровень): только Claude. 2026-12-09 оба адреса прошли DoH + SNI-прокси + TLS OK для api.anthropic.com и claude.ai; для Antigravity/Gemini отдаёт прямые адреса Google (Gemini у Geodema платный).",
+      "knownIssue": "Claude only: Antigravity/Gemini domains are not routed on the free tier (direct Google IPs).",
+      "evidence": {
+        "schema": 1,
+        "level": "LIMITED_EVIDENCE",
+        "operatorClaim": "Geodema SmartDNS (free tier)",
+        "reviewedOn": "2026-12-09",
+        "endpointPublication": "EXACT",
+        "pinPublication": "UNPUBLISHED",
+        "conflict": null,
+        "sources": [
+          {
+            "url": "https://dns.geodema.love/",
+            "retrievedOn": "2026-12-09",
+            "sourceDate": null,
+            "sourceDateKind": "UNKNOWN",
+            "method": "DOC_ONLY",
+            "claim": "Free DoH endpoint https://dns.geodema.love/dns-query; Gemini/Google routing only on paid tier.",
+            "endpoint": "https://dns.geodema.love/dns-query",
+            "pins": []
+          }
+        ],
+        "observations": [],
+        "historicalReferences": [],
+        "limits": [
+          "Free tier routes Claude/Anthropic only.",
           "Catalog qualification does not authorize operator trust, pin rotation, TLS bypass or application/account/model readiness."
         ]
       }

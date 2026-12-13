@@ -14,9 +14,11 @@ namespace AntigravityGeminiDns {
   bool? ide,cli;
   public bool Ide{get=>ide??Core;set=>ide=value;}
   public bool Cli{get=>cli??Core;set=>cli=value;}
+  public bool Cline;   // Cline (VS Code extension / CLI): uses the core Anthropic hosts like Claude CLI; off by default
   public bool Google;   // Browser / All Claude: suffix namespaces (.anthropic.com, .claude.ai, .claude.com, .claudeusercontent.com)
   public bool Discord;   // Discord: suffix namespaces (.discord.com, .discord.gg, .discordapp.com, .discordapp.net, .discord.media)
-  [System.Text.Json.Serialization.JsonIgnore]public bool EffectiveCore=>Core||Ide||Cli;
+  [System.Text.Json.Serialization.JsonIgnore]public bool EffectiveCore=>Core||Ide||Cli||Cline;
+  public string UiLanguage="en";   // web UI language: "en" or "ru"
   public string Language="ru";   // "ru" or "en"; switching restarts the program
   [System.Text.Json.Serialization.JsonIgnore]public bool NoSave;   // a render run or the self-test works on defaults and never writes the owner's file
   public string Browser="";   // primary browser id (legacy single-select compatibility)
@@ -50,6 +52,31 @@ namespace AntigravityGeminiDns {
   public List<CustomAppEntry> CustomApps=new List<CustomAppEntry>();
   public Dictionary<string,string> AppProfiles=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   public Dictionary<string,string> AppLaunchPaths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  public string UiTheme="obsidian";
+  public Dictionary<string,bool> BrowserStates=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+  public List<string> HiddenApps=new List<string>();
+  public List<string> AdapterDnsPresets=new List<string>();   // "name|primary|alternate" user presets for the adapter DNS editor
+  public List<string> DirectApps=new List<string>();   // "name|1|a.com,b.com": apps whose domains skip the Bridge, smart DNS and zapret
+  public string DirectDns="auto";   // "auto" = the provider/router DNS (DHCP); or "ip,ip" for the direct apps' domains
+  public string DirectApplied="";
+  public List<string> ServiceDns=new List<string>();   // "claude|custom|ip,ip": per-service DNS inside the Bridge (bridge / custom / system)
+  public string ServiceDnsApplied="";   // the -ServerOverrides value of the last successful Bridge apply   // DirectApps.Signature of what is in Windows now
+  // v1.8: local Telegram MTProto-over-WebSocket proxy (tg-ws-proxy-rs, external MIT engine)
+  public bool TgProxyEnabled;
+  public int TgProxyPort=1443;
+  public bool TgProxyAllowLan;
+  public bool TgProxyCfHttpFallback = true;   // retry a timed-out Cloudflare WebSocket over plain HTTP :80 (idea from FreeTG "CF Port 80")
+  public string TgProxyWorkerDomain = "";       // optional own Cloudflare Worker (*.workers.dev) for the --cf-worker-domain tier
+  public bool TgProxyUseSystemProxy = true;   // send the engine through the Windows system proxy/VPN when one is on
+  public string ZapretStrategy = "";      // bundled zapret strategy chosen in AI DNS ("" = best tested / general)
+  public string ZapretYtMode = "ws-disorder";   // zapret 2.0 "Youtube WS" mode: disabled / ws-disorder / ws-disorder2 / ws-fake
+  public string ZapretVpnMine = "";            // user's own VPN configs / host:port lines for the revive auto test
+  public int ZapretVpnRevive = 0;               // 0 = off, else igareck Golden strategy 1..45 as a catch-all TLS layer
+  public string ZapretGameFilter = "off";       // off / all / tcp / udp
+  public bool PublicNodesAcknowledged;          // user accepted the risk of free public VPN servers
+  public bool ZapretAutostart = true;           // service starts with Windows
+  public string TgProxySecret="";
+  public string TgProxyEnginePath="";
   public static string UserDataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppIdentity.StorageName);
   internal static string FilePath=>Path.Combine(UserDataDir,"settings.json");
   // a file that cannot be used (broken, wrong types, a newer version) gives the defaults; the file is kept as a dated copy and the reason is noted in LoadNote

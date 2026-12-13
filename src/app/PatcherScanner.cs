@@ -140,6 +140,9 @@ namespace AntigravityGeminiDns {
 
  internal static class PatchRuleEvaluator {
   public static RuleEvaluation EvaluateBytesOnly(PatchRule rule, byte[] targetBytes, bool computePredictedBytes = true) {
+   return EvaluateBytesOnlyCore(rule, targetBytes, computePredictedBytes);
+  }
+  public static RuleEvaluation EvaluateBytesOnlyCore(PatchRule rule, byte[] targetBytes, bool computePredictedBytes) {
    if (rule == null) throw new ArgumentNullException(nameof(rule));
    string arch = rule.Kind == PatchKind.BinaryFixedLength ? (DetectPeArchitecture(targetBytes) ?? "unknown") : rule.Kind == PatchKind.JsonEnvMerge ? "JSON" : "JS";
    var res = rule.Kind switch {
@@ -453,6 +456,8 @@ namespace AntigravityGeminiDns {
    );
   }
 
+  static bool IsRootKey(string siteId) => siteId != null && siteId.Length > 1 && siteId[0] == '/';
+
   static RuleEvaluation EvaluateJsonEnvMerge(PatchRule rule, byte[] targetBytes, bool computePredictedBytes) {
    string originalText = Encoding.UTF8.GetString(targetBytes ?? Array.Empty<byte>()).TrimStart('\uFEFF');
    System.Text.Json.Nodes.JsonObject rootObj;
@@ -476,7 +481,7 @@ namespace AntigravityGeminiDns {
    int alreadySet = 0;
    var missing = new List<PatchTextReplacement>();
    foreach (var kv in rule.TextReplacements) {
-    string curVal = envObj?[kv.SiteId]?.ToString();
+    string curVal = IsRootKey(kv.SiteId) ? rootObj[kv.SiteId.Substring(1)]?.ToJsonString().Trim('"') : envObj?[kv.SiteId]?.ToString();
     if (string.Equals(curVal, kv.ReplaceText, StringComparison.Ordinal)) alreadySet++;
     else missing.Add(kv);
    }
@@ -485,11 +490,20 @@ namespace AntigravityGeminiDns {
     return new RuleEvaluation(rule, true, true, false, PatcherCodes.AlreadyPatched, L.T("Параметры приватности и отключения телеметрии уже применены."), ImmutableArray<PatchEditAction>.Empty, computePredictedBytes ? targetBytes : null, ImmutableArray<PatchDiffHunk>.Empty);
    }
 
-   if (envObj == null) {
-    envObj = new System.Text.Json.Nodes.JsonObject();
-    rootObj["env"] = envObj;
+   foreach (var kv in missing) {
+    if (IsRootKey(kv.SiteId)) {
+     string key = kv.SiteId.Substring(1);
+     rootObj[key] = kv.ReplaceText == "true" ? System.Text.Json.Nodes.JsonValue.Create(true)
+      : kv.ReplaceText == "false" ? System.Text.Json.Nodes.JsonValue.Create(false)
+      : System.Text.Json.Nodes.JsonValue.Create(kv.ReplaceText);
+     continue;
+    }
+    if (envObj == null) {
+     envObj = new System.Text.Json.Nodes.JsonObject();
+     rootObj["env"] = envObj;
+    }
+    envObj[kv.SiteId] = kv.ReplaceText;
    }
-   foreach (var kv in missing) envObj[kv.SiteId] = kv.ReplaceText;
 
    string updatedJson = rootObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
    byte[] predicted = computePredictedBytes ? new UTF8Encoding(false).GetBytes(updatedJson) : null;
@@ -498,7 +512,7 @@ namespace AntigravityGeminiDns {
     0,
     0,
     "(unset)",
-    $"env.{kv.SiteId} = \"{kv.ReplaceText}\""
+    IsRootKey(kv.SiteId) ? $"{kv.SiteId.Substring(1)} = {kv.ReplaceText}" : $"env.{kv.SiteId} = \"{kv.ReplaceText}\""
    )).ToImmutableArray();
 
    return new RuleEvaluation(
@@ -591,6 +605,36 @@ namespace AntigravityGeminiDns {
  }
 
  public static class PatchScanner {
+  static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Path, string Sha)> vaultMatchCache = new(StringComparer.OrdinalIgnoreCase);
+  // Find a verified original in the vault whose patched form is exactly the current file (same size, rule output SHA-256 equal).
+  // Lets AI DNS restore any build it ever patched, even when the journal entry was replaced by a later version.
+  internal static (string Path, string Sha, byte[] Bytes) FindVaultOriginal(PatchJournal journal, PatchRuleCatalog catalog, PatchTargetId targetId, long currentSize, string currentSha, bool loadBytes = false) {
+   try {
+    string dir = journal.BackupsDirectory;
+    if (!Directory.Exists(dir)) return (null, null, null);
+    if (vaultMatchCache.TryGetValue(currentSha, out var hit)) {
+     if (hit.Path == null || !File.Exists(hit.Path)) return (null, null, null);
+     return (hit.Path, hit.Sha, loadBytes ? journal.ReadVerifiedBackup(hit.Sha) : null);
+    }
+    var rules = catalog.ForTarget(targetId).ToList();
+    foreach (var f in Directory.EnumerateFiles(dir, "*.bin")) {
+     var fi = new FileInfo(f);
+     if (fi.Length != currentSize) continue;
+     string sha = Path.GetFileNameWithoutExtension(f);
+     byte[] b;
+     try { b = journal.ReadVerifiedBackup(sha); } catch { continue; }
+     foreach (var r in rules) {
+      var ev = PatchRuleEvaluator.EvaluateBytesOnly(r, b);
+      if (ev.PredictedBytes != null && string.Equals(PatcherNativeIo.Sha256Hex(ev.PredictedBytes), currentSha, StringComparison.OrdinalIgnoreCase)) {
+       vaultMatchCache[currentSha] = (f, sha);
+       return (f, sha, loadBytes ? b : null);
+      }
+     }
+    }
+    vaultMatchCache[currentSha] = (null, null);
+   } catch { }
+   return (null, null, null);
+  }
   public static string TryReadAsarVersion(string asarPath) => AsarReader.TryReadPackageVersion(asarPath);
 
   public static ImmutableArray<PatchTargetStatus> Scan(PatchScanOptions options = null) {
@@ -745,6 +789,9 @@ namespace AntigravityGeminiDns {
        updatedSinceLastPatch = true;
        hasBackup = false;
        vaultBackupSha = null;
+      } else if (evaluations.Any(e => e.IsAlreadyPatched) && FindVaultOriginal(journal, catalog, targetId, targetBytes.LongLength, currentSha).Path != null) {
+       // a different build that AI DNS patched earlier: fall through to the patched-build branch, which offers restore from the vault
+       hasBackup = false;
       } else {
        return new PatchTargetStatus(
         targetId, desc.DisplayName, PatchState.StaleAfterUpdate, PatcherMessages.StateLabel(PatchState.StaleAfterUpdate),
@@ -779,6 +826,11 @@ namespace AntigravityGeminiDns {
    var alreadyPatchedRule = evaluations.FirstOrDefault(e => e.IsAlreadyPatched);
    if (alreadyPatchedRule != null) {
     var (extState, extPath, _) = InspectExternalBackup(targetId, discovered.Path, currentSha, PatchState.ExternalPatch, catalog);
+    if (extState != PatchExternalBackupState.VerifiedOriginal) {
+     // A vault backup from an earlier AI DNS patch of this exact build (journal entry lost or replaced): restorable too.
+     var vm = FindVaultOriginal(journal, catalog, targetId, targetBytes.LongLength, currentSha);
+     if (vm.Path != null) { extState = PatchExternalBackupState.VerifiedOriginal; extPath = vm.Path; }
+    }
     string extMsg = extState == PatchExternalBackupState.VerifiedOriginal
      ? L.T("Байты обхода региона уже присутствуют в файле (применены вне AGDNS). Найдена проверенная внешняя резервная копия — доступен откат.")
      : extState == PatchExternalBackupState.StaleOrMismatched
@@ -1181,6 +1233,7 @@ namespace AntigravityGeminiDns {
     PatchTargetId.CliAgy => string.Equals(name, "agy.exe", StringComparison.OrdinalIgnoreCase),
     PatchTargetId.ClaudeCli => string.Equals(name, "settings.json", StringComparison.OrdinalIgnoreCase),
     PatchTargetId.ClaudeDesktop => string.Equals(name, "claude_desktop_config.json", StringComparison.OrdinalIgnoreCase),
+    PatchTargetId.Cline => string.Equals(name, "global-settings.json", StringComparison.OrdinalIgnoreCase),
     _ => false
    };
   }
@@ -1249,10 +1302,20 @@ namespace AntigravityGeminiDns {
     return;
    }
 
+   if (targetId == PatchTargetId.Cline) {
+    if (!string.IsNullOrWhiteSpace(userProfile)) {
+     string clDir = Path.Combine(userProfile, ".cline", "data", "settings");
+     candidates.Add((Path.Combine(clDir, "global-settings.json"), Path.Combine(userProfile, ".cline"), "1.0.0"));
+    }
+    return;
+   }
+
    if (targetId == PatchTargetId.ClaudeDesktop) {
     if (!string.IsNullOrWhiteSpace(appData)) {
      string cdDir = Path.Combine(appData, "Claude");
-     candidates.Add((Path.Combine(cdDir, "claude_desktop_config.json"), cdDir, "1.0.0"));
+     string cdConfig = Path.Combine(cdDir, "claude_desktop_config.json");
+     EnsureEmptyJsonConfig(cdDir, cdConfig);
+     candidates.Add((cdConfig, cdDir, "1.0.0"));
     }
     return;
    }
@@ -1460,10 +1523,45 @@ namespace AntigravityGeminiDns {
    }
   }
 
+  // Claude Desktop only writes claude_desktop_config.json after its Developer settings are opened, so on a
+  // fresh PC the app is installed (its %APPDATA%\Claude folder exists) but the file is missing and the target
+  // looked "not installed". Seed an empty JSON object, which Claude reads as "no settings", so it can be patched.
+  // Never follows a reparse point and never overwrites an existing file.
+  static void EnsureEmptyJsonConfig(string dir, string file) {
+   try {
+    if (!Directory.Exists(dir) || File.Exists(file)) return;
+    if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return;
+    using var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+    fs.Write(new byte[] { (byte)'{', (byte)'}', (byte)'\n' }, 0, 3);
+   } catch { }
+  }
+
   static (string Version, string Source) DetectVersion(PatchTargetId targetId, string filePath, string allowRoot, string registryVersion) {
-   if (targetId == PatchTargetId.ClaudeCli || targetId == PatchTargetId.ClaudeDesktop) {
+   if (targetId == PatchTargetId.ClaudeCli || targetId == PatchTargetId.ClaudeDesktop || targetId == PatchTargetId.Cline) {
     return ("1.0.0", "Config");
    }
+   // 0. Antigravity: rules are written against the APP version (Antigravity.exe / app.asar, e.g. 2.35.2). Newer builds stamp
+   //    language_server.exe with its own internal version (e.g. 1.107.0), which must not be compared with those rules.
+   if (targetId == PatchTargetId.Antigravity) {
+    string up = Path.GetDirectoryName(filePath);
+    for (int d = 0; d < 4 && !string.IsNullOrEmpty(up); d++) {
+     if (!string.IsNullOrEmpty(allowRoot) && !IsSubPath(allowRoot, up) && !string.Equals(up.TrimEnd('\\'), allowRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) break;
+     string appExe = Path.Combine(up, "Antigravity.exe");
+     if (File.Exists(appExe)) {
+      try {
+       var ai = FileVersionInfo.GetVersionInfo(appExe);
+       string av = CleanVersionString(!string.IsNullOrWhiteSpace(ai.ProductVersion) ? ai.ProductVersion : ai.FileVersion);
+       if (!string.IsNullOrWhiteSpace(av) && av != "0.0.0.0") return (av, "AppExeVersion");
+      } catch { }
+     }
+     foreach (string asar in new[] { Path.Combine(up, "app.asar"), Path.Combine(up, "resources", "app.asar") }) {
+      if (!File.Exists(asar)) continue;
+      try { string v = AsarReader.TryReadPackageVersion(asar); if (!string.IsNullOrWhiteSpace(v)) return (v, "AsarHeader"); } catch { }
+     }
+     up = Path.GetDirectoryName(up);
+    }
+   }
+
    // 1. PE FileVersionInfo for Windows executables.
    if (targetId == PatchTargetId.Antigravity || targetId == PatchTargetId.CliAgy) {
     try {
