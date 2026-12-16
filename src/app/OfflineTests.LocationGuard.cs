@@ -40,6 +40,7 @@ namespace AntigravityGeminiDns {
    var mon2=new ClaudeLocationMonitor();
    Check(!mon2.SafeFor(false,false,true)&&mon2.SafeFor(true,false,true)&&!mon2.SafeFor(false,false,false),"location monitor: without bridge only a verified connection is safe");
    Check(!mon2.LockDue(false),"location monitor: no lock before the first check decides");
+   Check(!mon2.Stable&&!mon2.UnlockDue()&&mon2.RecentIncident==null,"location monitor: no unlock before a stable good path");
    mon2.Dispose();
    Check(GuardCheck.Decide(true,true,null)==null,"guard-check: no verdict is not evidence");
    Check(GuardCheck.Decide(true,true,bad)!=null,"guard-check: bad location locks");

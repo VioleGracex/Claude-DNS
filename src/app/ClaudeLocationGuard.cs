@@ -152,6 +152,9 @@ namespace AntigravityGeminiDns {
   }
  }
  // Shared state machine for both UIs: when to probe, how long a verdict is trusted, and whether our firewall lock is in place.
+ // A moment Claude's path was unsafe. Protected becomes true once the firewall lock is in place; until then the UI keeps
+ // showing it (a later green check must not hide that Claude was exposed).
+ internal sealed class GuardIncident { public DateTime Local; public string Reason=""; public bool Protected; }
  internal sealed class ClaudeLocationMonitor:IDisposable {
   public LocationVerdict Verdict{get;private set;}
   public bool LockOwned;   // true only when WE locked Claude for a location reason while the bridge was up
@@ -164,7 +167,13 @@ namespace AntigravityGeminiDns {
   // is not covered, so the set that was locked is remembered and compared with what is installed now.
   HashSet<string> lockedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   DateTime lastCoverageUtc=DateTime.MinValue;bool lastUncovered;
-  public void MarkLocked(){try{lockedPaths=new HashSet<string>(ClaudeGuard.DiscoverClaudeExecutables(),StringComparer.OrdinalIgnoreCase);}catch{}lastCoverageUtc=DateTime.UtcNow;lastUncovered=false;}
+  public GuardIncident Incident{get;private set;}
+  public GuardIncident RecentIncident{get{var i=Incident;return i!=null&&DateTime.Now-i.Local<TimeSpan.FromHours(2)?i:null;}}
+  DateTime lastUnsafeUtc=DateTime.MinValue;int okStreak;
+  // Unlocking waits for a stable path: two good checks in a row and five minutes since the last bad one. Routing that flips
+  // between countries every few minutes stays locked instead of prompting lock/unlock again and again.
+  public bool Stable=>okStreak>=2&&DateTime.UtcNow-lastUnsafeUtc>=TimeSpan.FromMinutes(5);
+  public void MarkLocked(){if(Incident!=null)Incident.Protected=true;try{lockedPaths=new HashSet<string>(ClaudeGuard.DiscoverClaudeExecutables(),StringComparer.OrdinalIgnoreCase);}catch{}lastCoverageUtc=DateTime.UtcNow;lastUncovered=false;}
   public bool HasUncoveredClaude(){
    if(DateTime.UtcNow-lastCoverageUtc<TimeSpan.FromMinutes(2))return lastUncovered;
    lastCoverageUtc=DateTime.UtcNow;
@@ -179,7 +188,7 @@ namespace AntigravityGeminiDns {
    return DateTime.UtcNow-LastLockTryUtc>=(LastLockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromMinutes(3));
   }
   // Removing the lock needs the same admin step: same backoff, so a flapping network does not nag.
-  public bool UnlockDue()=>!checking&&DateTime.UtcNow-LastUnlockTryUtc>=(LastUnlockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromSeconds(30));
+  public bool UnlockDue()=>!checking&&Stable&&DateTime.UtcNow-LastUnlockTryUtc>=(LastUnlockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromSeconds(30));
   bool checking;bool? lastActive;DateTime nextUtc=DateTime.MinValue;string lastCode;
   public ClaudeLocationMonitor(){
    try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged+=OnNet;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=OnNetAvail;}catch{}
@@ -212,13 +221,19 @@ namespace AntigravityGeminiDns {
   // change is a new path, so the old verdict is dropped and the path is checked at once.
   public async Task<(LocationVerdict Verdict,bool Changed)?> TickAsync(bool bridgeActive,IEnumerable<string> blocked,bool force,CancellationToken ct){
    if(checking)return null;
-   if(lastActive!=bridgeActive){lastActive=bridgeActive;Verdict=null;lastCode=null;force=true;}
+   if(lastActive!=bridgeActive){lastActive=bridgeActive;Verdict=null;lastCode=null;okStreak=0;force=true;}
    if(!force&&DateTime.UtcNow<nextUtc)return null;
    checking=true;
    try{
     var env=await Task.Run(()=>EnvironmentInspector.Inspect(true,false,null)).ConfigureAwait(true);
     var v=await ClaudeLocationGuard.CheckAsync(blocked,env.VpnOrProxyActive,env.VpnSource,ct).ConfigureAwait(true);
-    Verdict=v;nextUtc=DateTime.UtcNow+(v.Safe&&(bridgeActive||v.Code=="LOCATION_OK")?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(20));
+    var prev=Verdict;
+    if(!v.Safe){
+     okStreak=0;lastUnsafeUtc=DateTime.UtcNow;
+     // A new unsafe episode: try the lock now, even if an earlier prompt was declined (no 15-minute wait while exposed).
+     if(prev==null||prev.Safe){LastLockTryUtc=DateTime.MinValue;LastLockFailed=false;Incident=new GuardIncident{Local=DateTime.Now,Reason=v.Reason};}
+    }else okStreak++;
+    Verdict=v;nextUtc=DateTime.UtcNow+(!v.Safe?TimeSpan.FromSeconds(20):bridgeActive?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(30));
     bool changed=lastCode!=v.Code;lastCode=v.Code;
     return (v,changed);
    }finally{checking=false;}

@@ -311,8 +311,10 @@ namespace AntigravityGeminiDns {
    geoRow.Text=(L.En?"Blocked countries: ":"Запрещённые страны: ")+set.Count;
    var v=locationVerdict;
    geoRow.Subtitle=!settings.GuardLocation?(L.En?"Location guard is off":"Защита местоположения выключена")
-    :v==null?(isActive?(L.En?"Checking what Anthropic sees…":"Проверяю, что видит Anthropic…"):(L.En?"Waiting for the bridge (Anthropic is not contacted without it)":"Жду мост (без него Anthropic не опрашивается)"))
+    :v==null?(L.En?"Checking what Anthropic sees…":"Проверяю, что видит Anthropic…")
     :(v.Safe?"✓ ":"✕ ")+v.Summary;
+   if(settings.GuardLocation&&locationMon.RecentIncident is GuardIncident gi)
+    geoRow.Subtitle+="\n"+(gi.Protected?"⚠ ":"⚠⚠ ")+gi.Local.ToString("HH:mm")+" — "+gi.Reason+" "+(gi.Protected?(L.En?"Claude was blocked.":"Claude был заблокирован."):(L.En?"Claude was NOT blocked (admin prompt declined or pending).":"Claude НЕ был заблокирован (запрос администратора отклонён или ожидает)."));
   }
   void EditBlockedCountries(){
    using var f=new Form{Text=L.En?"Blocked countries (ISO codes)":"Запрещённые страны (ISO-коды)",FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,ClientSize=new Size(420,230),BackColor=Theme.Bg,ForeColor=Theme.Text,Font=Theme.FontBody()};

@@ -228,7 +228,7 @@ namespace AntigravityGeminiDns {
      Log(L.En?"Claude guard: Claude's connections blocked in Windows Firewall ("+why+"). The app stays open.":"Защита Claude: соединения Claude заблокированы в брандмауэре ("+why+"). Приложение не закрывается.");RefreshExitLagHome();
      var now=DateTime.UtcNow;
      if(now-lastGuardNotifyUtc>TimeSpan.FromSeconds(10)){lastGuardNotifyUtc=now;Notify((L.En?"Claude's connection blocked — ":"Соединение Claude заблокировано — ")+why);}
-    }else if(!IsDisposed)Log(L.En?"Claude guard: firewall lock not installed (code "+res.Code+"). Claude is NOT protected — approve the admin prompt.":"Защита Claude: блок брандмауэра не установлен (код "+res.Code+"). Claude НЕ защищён — подтвердите запрос администратора.");
+    }else if(!IsDisposed)Log(L.En?"Claude guard: firewall lock not installed (code "+res.Code+"). Claude is NOT protected — approve the admin prompt, or turn on \"Start with admin rights\" so locking needs no prompt.":"Защита Claude: блок брандмауэра не установлен (код "+res.Code+"). Claude НЕ защищён — подтвердите запрос администратора или включите «Запуск с правами администратора», чтобы блок ставился без запроса.");
    }catch{locationMon.LastLockFailed=true;}
    finally{locking=false;if(!IsDisposed)RefreshExitLagHome();}
   }

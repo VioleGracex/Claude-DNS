@@ -1704,6 +1704,7 @@
                 <div style="font-size:13px;font-weight:600">Location Guard (what Anthropic sees)</div>
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Asks Anthropic's own edge which IP and country it sees (with or without the bridge). Blocked country, local IP, Tor, split paths, real IP leaking or API 403 → Claude's connection is blocked. A check that can't run does not block.</div>
                 <div id="guardLocState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
+                <div id="guardIncident" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
                 <div style="display:flex;gap:6px;margin-top:6px">
                   <input id="guardCountries" type="text" spellcheck="false" class="num-input" style="flex:1;min-width:0;font-size:12px" placeholder="RU, BY, CN, IR …" />
                   <button class="btn btn-sm" onclick="send('guard:countries',{value:$('guardCountries').value})">Save</button>
@@ -2149,6 +2150,12 @@
           : state.location ? (state.location.safe ? '✓ ' : '✕ ') + state.location.summary + (state.location.safe ? '' : ' — ' + state.location.reason)
           : 'Checking what Anthropic sees…';
         loc.style.color = !state.guardLocation || !state.location ? 'var(--text-muted)' : state.location.safe ? '#22C55E' : '#EF4444';
+      }
+      const inc = $('guardIncident');
+      if (inc) {
+        const gi = state.guardLocation ? state.guardIncident : null;
+        inc.textContent = !gi ? '' : '⚠ ' + gi.time + ' — ' + gi.reason + ' ' + (gi.protected ? 'Claude was blocked.' : 'Claude was NOT blocked (admin prompt declined or pending). Turn on \u201cStart with admin rights\u201d to lock without a prompt.');
+        inc.style.color = !gi ? '' : gi.protected ? '#F59E0B' : '#EF4444';
       }
       const tgl = $('tgGuardLocation'); if (tgl) tgl.classList.toggle('off', !state.guardLocation);
       const ci = $('guardCountries'); if (ci && document.activeElement !== ci) ci.value = state.blockedCountries || '';

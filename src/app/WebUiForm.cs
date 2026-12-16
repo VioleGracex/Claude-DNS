@@ -861,6 +861,7 @@ namespace AntigravityGeminiDns {
     guardActive = killSwitchActive,              // the real Windows Firewall state, never the setting
     guardEnabled = settings.GuardClaude,
     guardPending = guardPending ?? (guardLocking ? "lock" : null),
+    guardIncident = locationMon.RecentIncident is GuardIncident gi ? new { time = gi.Local.ToString("HH:mm"), reason = gi.Reason, @protected = gi.Protected } : null,
     guardLocation = settings.GuardLocation,
     blockedCountries = string.Join(", ", ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x => x)),
     claudeSafe = ClaudeSafe,
@@ -2212,7 +2213,7 @@ namespace AntigravityGeminiDns {
      PushLog("OK", L.En ? "Claude guard: Claude's connections blocked in Windows Firewall (" + why + "). The app stays open." : "Защита Claude: соединения Claude заблокированы в брандмауэре (" + why + "). Приложение не закрывается.");
      if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) { lastGuardToastUtc = DateTime.UtcNow; ShowTrayWarning((L.En ? "Claude's connection blocked — " : "Соединение Claude заблокировано — ") + why); }
     } else {
-     PushLog("WARN", L.En ? "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is NOT protected — approve the admin prompt." : "Защита Claude: блок брандмауэра не установлен (" + ExtractEngineError(res.Output, res.Code) + "). Claude НЕ защищён — подтвердите запрос администратора.");
+     PushLog("WARN", L.En ? "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is NOT protected — approve the admin prompt, or turn on \"Start with admin rights\" so locking needs no prompt." : "Защита Claude: блок брандмауэра не установлен (" + ExtractEngineError(res.Output, res.Code) + "). Claude НЕ защищён — подтвердите запрос администратора или включите «Запуск с правами администратора», чтобы блок ставился без запроса.");
     }
     PushState();
    } catch { locationMon.LastLockFailed = true; }
