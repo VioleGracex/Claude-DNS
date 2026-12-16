@@ -1735,6 +1735,14 @@
             </div>
             <div class="shield-row">
               <div>
+                <div style="font-size:13px;font-weight:600">Start with admin rights</div>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">One Windows prompt now; afterwards AI DNS starts at sign-in with admin rights, blocks Claude instantly with no prompts and keeps guarding it while AI DNS is closed.</div>
+                <div id="elevatedState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
+              </div>
+              <button id="tgElevated" class="toggle-track off" onclick="send('startup:elevated',{value:!(state.elevated&&state.elevated.state==='On')})"><span class="toggle-thumb"></span></button>
+            </div>
+            <div class="shield-row">
+              <div>
                 <div style="font-size:13px;font-weight:600">Language</div>
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Interface language. Patcher and engine messages follow it too.</div>
               </div>
@@ -2164,6 +2172,17 @@
     $('settingsProxyBtn').textContent = state.env.proxyBypassedForAi ? 'Restore Proxy' : 'Bypass Proxy for AI';
     $('tgCloseTray').classList.toggle('off', !state.settings.closeToTray);
     $('tgAutostart').classList.toggle('off', !state.settings.autostart);
+    {
+      const el = state.elevated || {}, tg = $('tgElevated'), es = $('elevatedState');
+      if (tg) { tg.classList.toggle('off', el.state !== 'On'); tg.disabled = !!el.busy; }
+      if (es) {
+        es.innerHTML = el.busy ? '<span class="spinner"></span> Waiting for Windows — approve the admin prompt…'
+          : el.state === 'On' ? (el.admin ? '✓ On — running with admin rights' : '✓ On — takes effect at the next start of AI DNS')
+          : el.state === 'Stale' ? 'Needs update — turn off and on again to refresh the protected copy'
+          : el.state === 'Unknown' ? '' : 'Off — each Claude block asks for an admin prompt';
+        es.style.color = el.busy ? '#F59E0B' : el.state === 'On' ? '#22C55E' : el.state === 'Stale' ? '#F59E0B' : 'var(--text-muted)';
+      }
+    }
 
     // Route detail
     const app = getSelectedApp();

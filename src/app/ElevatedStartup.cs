@@ -97,6 +97,11 @@ namespace AntigravityGeminiDns {
     if(probe.Code==2)EnsureGuardTask(sid,InstallDir,InstalledExe);
    }catch{}
   }
+  // Starts the protected copy now through its logon task (no UAC: the task already holds the rights). The new elevated window
+  // replaces this one (single instance), so "Start with admin rights" takes effect at once instead of at the next sign-in.
+  public static bool RunNow(){
+   try{return Run("try{$s=New-Object -ComObject 'Schedule.Service';$s.Connect();$null=$s.GetFolder('\\').GetTask("+PsLiteral(TaskName)+").Run($null);exit 0}catch{exit 1}",20000).Code==0;}catch{return false;}
+  }
   static void RemoveGuardTask(string sid){try{Run(GuardTaskCommand(false,sid,null),20000);}catch{}}
   sealed class Utf16StringWriter:StringWriter{public override Encoding Encoding=>Encoding.Unicode;}
   // What a registered task really does, read back from its XML: the program, the privilege level and the account.

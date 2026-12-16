@@ -511,6 +511,7 @@ namespace AntigravityGeminiDns {
     await RefreshAllBackendStateAsync();
     StartLiveTimer();
     StartGuardTimer();
+    _ = RefreshElevatedAsync();
    } catch (Exception ex) {
     UiDiag.Paint("WebUiForm.Init", ex);
     MessageBox.Show(this, "WebView2 failed to initialize: " + ex.Message, AppIdentity.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -860,6 +861,7 @@ namespace AntigravityGeminiDns {
     activeProxyIp,
     guardActive = killSwitchActive,              // the real Windows Firewall state, never the setting
     guardEnabled = settings.GuardClaude,
+    elevated = new { state = (elevatedInfo?.State ?? ElevatedStartupState.Unknown).ToString(), busy = elevatedBusy, admin = Program.IsAdmin() },
     guardPending = guardPending ?? (guardLocking ? "lock" : null),
     guardIncident = locationMon.RecentIncident is GuardIncident gi ? new { time = gi.Local.ToString("HH:mm"), reason = gi.Reason, @protected = gi.Protected } : null,
     guardLocation = settings.GuardLocation,
@@ -1596,6 +1598,9 @@ namespace AntigravityGeminiDns {
      case "guard:toggle":
       await ToggleGuardAsync();
       break;
+     case "startup:elevated":
+      await SwitchElevatedAsync(root.GetProperty("value").GetBoolean());
+      break;
      case "guard:location":
       settings.GuardLocation = !settings.GuardLocation;
       settings.Save();
@@ -2188,6 +2193,35 @@ namespace AntigravityGeminiDns {
    } catch (Exception ex) {
     PushLog("WARN", "Claude guard: " + ex.Message);
    } finally { guardTicking = false; }
+  }
+
+  // "Start with admin rights": one UAC prompt creates the logon task (+ the closed-app Claude guard task). Afterwards AI DNS
+  // runs elevated, so blocking Claude needs no prompt. Turning it on restarts AI DNS with the rights right away.
+  ElevatedStartupInfo elevatedInfo; bool elevatedBusy;
+  readonly LiveElevatedStartupBackend elevatedBackend = new LiveElevatedStartupBackend();
+  async Task RefreshElevatedAsync() {
+   try { elevatedInfo = await elevatedBackend.QueryAsync(lifeCts.Token); } catch { elevatedInfo = new ElevatedStartupInfo(ElevatedStartupState.Unknown, null, "QUERY_FAILED"); }
+   if (!IsDisposed && !exiting) PushState();
+  }
+  async Task SwitchElevatedAsync(bool want) {
+   if (elevatedBusy) return;
+   elevatedBusy = true; PushState(want ? "Approve the Windows admin prompt to start AI DNS with admin rights…" : "Approve the Windows admin prompt to remove the admin-rights startup…", "info");
+   int code;
+   try { code = await elevatedBackend.ChangeAsync(want, false, lifeCts.Token); }
+   catch (Exception ex) { code = ElevatedStartup.Failed; PushLog("WARN", "Start with admin rights: " + ex.Message); }
+   finally { elevatedBusy = false; }
+   await RefreshElevatedAsync();
+   if (code == ElevatedStartup.Ok) {
+    PushLog("OK", want ? (L.En ? "Start with admin rights is on: Claude is blocked without prompts and guarded while AI DNS is closed." : "Запуск с правами администратора включён: Claude блокируется без запросов и защищён, когда AI DNS закрыт.")
+                       : (L.En ? "Start with admin rights is off." : "Запуск с правами администратора выключен."));
+    if (want && !Program.IsAdmin() && elevatedInfo?.State == ElevatedStartupState.On) {
+     PushState(L.En ? "Restarting AI DNS with admin rights…" : "Перезапуск AI DNS с правами администратора…", "good");
+     if (!ElevatedStartup.RunNow()) PushLog("WARN", L.En ? "Could not restart now; AI DNS starts with admin rights at the next sign-in." : "Не удалось перезапустить сейчас; AI DNS запустится с правами администратора при следующем входе.");
+    } else PushState();
+   } else {
+    string msg = code == ElevatedStartup.Cancelled ? (L.En ? "Admin prompt declined — nothing changed." : "Запрос администратора отклонён — ничего не изменено.") : (L.En ? "Start with admin rights not changed (code " + code + ")." : "Запуск с правами администратора не изменён (код " + code + ").");
+    PushLog("WARN", msg); PushState(msg, "warn");
+   }
   }
 
   void ShowTrayWarning(string text) {
