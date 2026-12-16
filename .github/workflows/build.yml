@@ -39,7 +39,7 @@ jobs:
           }
 
       # Respect global.json (exact feature-band latestPatch pin).
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
