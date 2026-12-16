@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AI DNS</string>
+    <string name="action_disconnect">Disconnect</string>
+</resources>
