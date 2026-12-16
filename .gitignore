@@ -72,3 +72,6 @@ venv/
 /docs/history/
 /docs/audit/
 /docs/evidence/
+
+# Local Claude Code session config (machine-specific paths)
+/.claude/
