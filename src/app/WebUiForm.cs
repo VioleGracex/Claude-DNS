@@ -1596,7 +1596,7 @@ namespace AntigravityGeminiDns {
      case "guard:location":
       settings.GuardLocation = !settings.GuardLocation;
       settings.Save();
-      locationMon.Invalidate();
+      locationMon.Reset();
       PushLog("INFO", "Location guard " + (settings.GuardLocation ? "on" : "off"));
       PushState(settings.GuardLocation ? "Location guard is on" : "Location guard is off", "info");
       _ = GuardTickAsync(true);
@@ -1606,7 +1606,7 @@ namespace AntigravityGeminiDns {
       var set = ClaudeLocationGuard.NormalizeCountries(new[] { raw });
       settings.BlockedCountries = set.Count > 0 || raw.Trim().Length > 0 ? set.OrderBy(x => x).ToList() : new List<string>(ClaudeLocationGuard.DefaultBlockedCountries);
       settings.Save();
-      locationMon.Invalidate();
+      locationMon.Reset();
       PushState("Blocked countries: " + settings.BlockedCountries.Count, "good");
       _ = GuardTickAsync(true);
       break;
@@ -1916,10 +1916,8 @@ namespace AntigravityGeminiDns {
    try {
     bool isClaude = id == "claude-desktop" || id == "claude-cli" || (!string.IsNullOrWhiteSpace(path) && ClaudeGuard.IsClaudeProcess(Path.GetFileNameWithoutExtension(path), path));
     if (isClaude && settings.GuardClaude && !ClaudeSafe) {
-     _ = GuardTickAsync(true);
-     PushLog("WARN", "Claude not started: " + ClaudeBlockReason());
-     PushState("Claude not started: " + ClaudeBlockReason(), "warn");
-     return;
+     _ = GuardTickAsync(true);   // starts, but its connections stay blocked until the bridge/location is safe
+     PushLog("WARN", "Claude started with its connections blocked: " + ClaudeBlockReason());
     }
     if (!string.IsNullOrWhiteSpace(path) && File.Exists(path)) {
      Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
@@ -2160,18 +2158,15 @@ namespace AntigravityGeminiDns {
    if (guardTicking || exiting || IsDisposed || !settings.GuardClaude || !statusKnown) return;
    guardTicking = true;
    try {
-    if (!ClaudeSafe) CloseClaudeNow();
     if (bridgeActive && settings.GuardLocation && !busy) {
      var r = await locationMon.TickAsync(true, settings.BlockedCountries, force, lifeCts.Token);
      if (r != null && !IsDisposed) {
       var v = r.Value.Verdict;
       if (r.Value.Changed) {
        PushLog(v.Safe ? "OK" : "WARN", "Location guard: " + v.Summary + (v.Safe ? "" : " · " + v.Reason));
-       if (!v.Safe) { ShowTrayWarning("Claude blocked: " + v.Reason); }
-       PushState(v.Safe ? null : "Claude blocked: " + v.Reason, v.Safe ? "info" : "warn");
+       PushState(v.Safe ? null : "Claude's connection will be blocked: " + v.Reason, v.Safe ? "info" : "warn");
       }
-      if (!v.Safe) CloseClaudeNow();
-      else if (locationMon.LockOwned && !busy) {
+      if (v.Safe && locationMon.LockOwned && !busy) {
        // Location good again: drop only our lock; the leak-shield stays while the bridge is active.
        var res = await Program.Elevate("killswitch-on", cancellationToken: lifeCts.Token);
        if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", "Location guard: firewall lock for Claude removed"); PushState(); }
@@ -2185,20 +2180,6 @@ namespace AntigravityGeminiDns {
    } catch (Exception ex) {
     PushLog("WARN", "Claude guard: " + ex.Message);
    } finally { guardTicking = false; }
-  }
-
-  void CloseClaudeNow() {
-   try {
-    var closed = ClaudeGuard.CloseRunningClaude();
-    if (closed.Length == 0) return;
-    string why = ClaudeBlockReason();
-    PushLog("WARN", "Claude guard: closed " + string.Join(", ", closed) + " — " + why);
-    if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) {
-     lastGuardToastUtc = DateTime.UtcNow;
-     ShowTrayWarning("Claude closed — " + why);
-     PushState("Claude closed — " + why, "warn");
-    }
-   } catch { }
   }
 
   void ShowTrayWarning(string text) {
@@ -2219,9 +2200,11 @@ namespace AntigravityGeminiDns {
     if (res.Code == 0) {
      killSwitchActive = true; locationMon.MarkLocked();
      if (forLocation && bridgeActive) locationMon.LockOwned = true;
-     PushLog("OK", "Claude guard: Claude blocked in Windows Firewall (" + ClaudeBlockReason() + ")");
+     string why = ClaudeBlockReason();
+     PushLog("OK", "Claude guard: Claude's connections blocked in Windows Firewall (" + why + "). The app stays open.");
+     if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) { lastGuardToastUtc = DateTime.UtcNow; ShowTrayWarning("Claude's connection blocked — " + why); }
     } else {
-     PushLog("WARN", "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is still closed while AI DNS runs.");
+     PushLog("WARN", "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is NOT protected — approve the admin prompt.");
     }
     PushState();
    } catch { locationMon.LastLockFailed = true; }

@@ -15,13 +15,13 @@ namespace AntigravityGeminiDns {
  }
  internal sealed class LocationVerdict {
   public bool Safe;
-  public string Code="";      // LOCATION_OK, LOCATION_BLOCKED_COUNTRY, LOCATION_UNVERIFIED, LOCATION_LOCAL_IP, LOCATION_TOR, LOCATION_REAL_IP_EXPOSED, LOCATION_MISMATCH
+  public string Code="";      // LOCATION_OK, LOCATION_UNCONFIRMED (allowed), LOCATION_BLOCKED_COUNTRY, LOCATION_LOCAL_IP, LOCATION_TOR, LOCATION_REAL_IP_EXPOSED, LOCATION_MISMATCH, LOCATION_REJECTED_BY_ANTHROPIC
   public string Reason="";
   public string AnthropicIp="",AnthropicCountry="";
   public string DirectIp="",DirectCountry="";
   public bool VpnOrProxy;public string VpnSource="";
   public DateTime Utc;
-  public string Summary=>(Safe?"OK":"BLOCKED")+" · Anthropic sees "+(string.IsNullOrEmpty(AnthropicCountry)?"?":AnthropicCountry)+(string.IsNullOrEmpty(AnthropicIp)?"":" ("+AnthropicIp+")")
+  public string Summary=>(Safe?(Code=="LOCATION_UNCONFIRMED"?"OK (unconfirmed)":"OK"):"BLOCKED")+" · Anthropic sees "+(string.IsNullOrEmpty(AnthropicCountry)?"?":AnthropicCountry)+(string.IsNullOrEmpty(AnthropicIp)?"":" ("+AnthropicIp+")")
    +(string.IsNullOrEmpty(DirectCountry)?"":" · local "+DirectCountry+(string.IsNullOrEmpty(DirectIp)?"":" ("+DirectIp+")"))
    +(VpnOrProxy?" · VPN/proxy: "+VpnSource:"");
  }
@@ -76,23 +76,27 @@ namespace AntigravityGeminiDns {
    return false;
   }
 
-  // Pure decision: every rule fails closed. Kept free of I/O so it can be tested offline.
+  // Pure decision. Only positive evidence of a bad path blocks; a check that could not run (timeout, edge without a trace,
+  // unknown country) is reported as unconfirmed and does not block — the bridge's own verification already covers routing.
   internal static LocationVerdict Evaluate(IReadOnlyList<TraceResult> anthropic,TraceResult direct,bool vpnOrProxy,string vpnSource,ISet<string> blocked,DateTime utc,int apiGateStatus=0){
    var v=new LocationVerdict{Utc=utc,VpnOrProxy=vpnOrProxy,VpnSource=vpnSource??"",DirectIp=direct?.Ip??"",DirectCountry=direct?.Country??""};
    var ok=(anthropic??Array.Empty<TraceResult>()).Where(r=>r!=null&&r.Ok).ToList();
    LocationVerdict Block(string code,string reason){v.Safe=false;v.Code=code;v.Reason=reason;return v;}
-   if(ok.Count==0)
-    return Block("LOCATION_UNVERIFIED","Could not ask Anthropic's edge which location it sees ("+string.Join("; ",(anthropic??Array.Empty<TraceResult>()).Select(r=>r?.Error).Where(e=>!string.IsNullOrEmpty(e)).Take(2))+"). Blocking until verified.");
+   LocationVerdict Unconfirmed(string reason){v.Safe=true;v.Code="LOCATION_UNCONFIRMED";v.Reason=reason;return v;}
+   if(ok.Count==0){
+    if(apiGateStatus==403)return Block("LOCATION_REJECTED_BY_ANTHROPIC","Anthropic's API rejects this connection (HTTP 403: unsupported region or flagged VPN/proxy/hosting IP).");
+    return Unconfirmed("Could not ask Anthropic's edge which location it sees ("+string.Join("; ",(anthropic??Array.Empty<TraceResult>()).Select(r=>r?.Error).Where(e=>!string.IsNullOrEmpty(e)).Take(2))+"); not blocking.");
+   }
    v.AnthropicIp=ok[0].Ip;v.AnthropicCountry=ok[0].Country;
    foreach(var r in ok){
     string c=(r.Country??"").ToUpperInvariant();
     if(IsLocalAddress(r.Ip))return Block("LOCATION_LOCAL_IP","Anthropic edge reports a local/private address ("+r.Ip+") — the path is broken or spoofed.");
-    if(c.Length!=2||c=="XX")return Block("LOCATION_UNVERIFIED","Anthropic edge could not attribute a country to "+r.Ip+".");
+    if(c.Length!=2||c=="XX")continue;   // unknown country: no evidence either way
     if(c=="T1")return Block("LOCATION_TOR","Anthropic edge sees a Tor exit ("+r.Ip+").");
     if(blocked.Contains(c))return Block("LOCATION_BLOCKED_COUNTRY","Anthropic sees "+c+" ("+r.Ip+"), which is on the blocked list.");
    }
    // Different Anthropic hosts must agree: a split path (one host proxied, another leaking) is exactly what triggers "suspicious activity".
-   var countries=ok.Select(r=>(r.Country??"").ToUpperInvariant()).Distinct().ToList();
+   var countries=ok.Select(r=>(r.Country??"").ToUpperInvariant()).Where(c=>c.Length==2&&c!="XX").Distinct().ToList();
    if(countries.Count>1)return Block("LOCATION_MISMATCH","Anthropic hosts see different countries ("+string.Join(", ",countries)+") — traffic is split between paths.");
    if(direct!=null&&direct.Ok){
     string dc=(direct.Country??"").ToUpperInvariant();
@@ -103,6 +107,7 @@ namespace AntigravityGeminiDns {
    // Anthropic's own gate: without a key the API answers 401; a 403 means the edge rejects this IP
    // ("unsupported region, or a VPN, proxy or hosting network") — exactly what a session would hit.
    if(apiGateStatus==403)return Block("LOCATION_REJECTED_BY_ANTHROPIC","Anthropic's API rejects this connection (HTTP 403: unsupported region or flagged VPN/proxy/hosting IP).");
+   if(countries.Count==0)return Unconfirmed("Anthropic's edge answered but could not attribute a country; not blocking.");
    v.Safe=true;v.Code="LOCATION_OK";v.Reason="Anthropic sees "+v.AnthropicCountry+" ("+v.AnthropicIp+").";
    return v;
   }
@@ -148,7 +153,6 @@ namespace AntigravityGeminiDns {
  }
  // Shared state machine for both UIs: when to probe, how long a verdict is trusted, and whether our firewall lock is in place.
  internal sealed class ClaudeLocationMonitor:IDisposable {
-  public static readonly TimeSpan MaxAge=TimeSpan.FromMinutes(5);
   public LocationVerdict Verdict{get;private set;}
   public bool LockOwned;   // true only when WE locked Claude for a location reason while the bridge was up
   public DateTime LastLockTryUtc=DateTime.MinValue;
@@ -176,18 +180,17 @@ namespace AntigravityGeminiDns {
   void OnNet(object s,EventArgs e)=>Invalidate();
   void OnNetAvail(object s,System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)=>Invalidate();
   public void Dispose(){try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged-=OnNet;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=OnNetAvail;}catch{}}
-  // Fail-closed: a new network path may carry a new location, so the old verdict no longer proves anything.
-  public void Invalidate(){Verdict=null;nextUtc=DateTime.MinValue;}
-  public bool Safe(bool enabled){var v=Verdict;return !enabled||(v!=null&&v.Safe&&DateTime.UtcNow-v.Utc<MaxAge);}
+  // A new network path may carry a new location: recheck at once. The last verdict stands until the recheck replaces it,
+  // so "not checked yet" never blocks Claude by itself.
+  public void Invalidate(){nextUtc=DateTime.MinValue;}
+  public void Reset(){Verdict=null;nextUtc=DateTime.MinValue;lastCode=null;}
+  public bool Safe(bool enabled){var v=Verdict;return !enabled||v==null||v.Safe;}
   public string Reason(bool bridgeActive,bool recoveryNeeded,bool enabled,bool en){
    if(!bridgeActive)return en?"DNS bridge is not active":"DNS-мост не активен";
    if(recoveryNeeded)return en?"bridge needs recovery":"мост требует восстановления";
    if(!enabled)return "";
    var v=Verdict;
-   if(v==null)return en?"location not verified yet":"местоположение ещё не проверено";
-   if(!v.Safe)return v.Reason;
-   if(DateTime.UtcNow-v.Utc>=MaxAge)return en?"location check is stale":"проверка местоположения устарела";
-   return "";
+   return v!=null&&!v.Safe?v.Reason:"";
   }
   // Returns (verdict, changed) when a probe ran, or null when nothing was due. Anthropic is never contacted while the bridge is down.
   public async Task<(LocationVerdict Verdict,bool Changed)?> TickAsync(bool bridgeActive,IEnumerable<string> blocked,bool force,CancellationToken ct){

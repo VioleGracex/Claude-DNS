@@ -195,7 +195,6 @@ namespace AntigravityGeminiDns {
      if(!v.Safe)Notify(L.En?"Claude blocked: "+v.Reason:"Claude заблокирован: "+v.Reason);
     }
     if(!v.Safe){
-     EnforceClaudeGuard(forceClose:true);
      await LockClaudeFirewallAsync(forLocation:true);
     }else if(locationMon.LockOwned&&!busy){
      // Location is good again: drop only our firewall lock; the leak-shield stays while the bridge is active.
@@ -221,29 +220,19 @@ namespace AntigravityGeminiDns {
     if(!IsDisposed&&res.Code==0){
      killSwitchActive=true;locationMon.MarkLocked();
      if(forLocation&&isActive)locationMon.LockOwned=true;
-     Log("Защита Claude: Claude заблокирован в брандмауэре ("+ClaudeBlockReason()+").");RefreshExitLagHome();
-    }else if(!IsDisposed)Log("Защита Claude: блок брандмауэра не установлен (код "+res.Code+"). Claude закрывается, пока программа запущена.");
+     string why=ClaudeBlockReason();
+     Log("Защита Claude: соединения Claude заблокированы в брандмауэре ("+why+"). Приложение не закрывается.");RefreshExitLagHome();
+     var now=DateTime.UtcNow;
+     if(now-lastGuardNotifyUtc>TimeSpan.FromSeconds(10)){lastGuardNotifyUtc=now;Notify((L.En?"Claude's connection blocked — ":"Соединение Claude заблокировано — ")+why);}
+    }else if(!IsDisposed)Log("Защита Claude: блок брандмауэра не установлен (код "+res.Code+"). Claude НЕ защищён — подтвердите запрос администратора.");
    }catch{locationMon.LastLockFailed=true;}
    finally{locking=false;}
   }
+  // Claude is never closed: while it is unsafe its connections are blocked in Windows Firewall (open ones are reset by the engine).
   internal void EnforceClaudeGuard(bool forceClose=false){
    if(!windowSession.Interactive||!settings.GuardClaude||exiting||IsDisposed)return;
-   if(!forceClose&&IsBridgeSafeForClaude)return;
-   if(!IsBridgeSafeForClaude)_=LockClaudeFirewallAsync(forLocation:isActive);
-   try{
-    var closed=ClaudeGuard.CloseRunningClaude();
-    if(closed.Length>0){
-     string names=string.Join(", ",closed);
-     string why=ClaudeBlockReason();
-     Log("Защита Claude: закрыто ("+names+") — "+(string.IsNullOrEmpty(why)?"мост не активен":why)+".");
-     var now=DateTime.UtcNow;
-     if(now-lastGuardNotifyUtc>TimeSpan.FromSeconds(10)){
-      lastGuardNotifyUtc=now;
-      string why2=ClaudeBlockReason();
-      Notify(string.IsNullOrEmpty(why2)||!isActive?L.T("Claude закрыт — DNS-мост не активен"):(L.En?"Claude closed — ":"Claude закрыт — ")+why2);
-     }
-    }
-   }catch{}
+   if(IsBridgeSafeForClaude)return;
+   _=LockClaudeFirewallAsync(forLocation:isActive);
   }
  }
 }

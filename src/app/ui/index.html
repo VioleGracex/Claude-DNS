@@ -1694,7 +1694,7 @@
             <div class="shield-row">
               <div>
                 <div style="font-size:13px;font-weight:600">Anthropic Geo-Block Kill-Switch Rule</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Closes Claude and blocks it in Windows Firewall whenever the bridge is down or the location is unsafe. The firewall rule stays in place while AI DNS is closed.</div>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Blocks Claude's connections in Windows Firewall whenever the bridge is down or the location is unsafe (the app stays open). The firewall rule stays in place while AI DNS is closed.</div>
                 <div id="guardFwState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
               </div>
               <button id="settingsGuardBtn" class="btn btn-sm btn-danger-ghost" onclick="send('guard:toggle')">Toggle Rule</button>
@@ -1702,7 +1702,7 @@
             <div class="shield-row">
               <div style="flex:1;min-width:0">
                 <div style="font-size:13px;font-weight:600">Location Guard (what Anthropic sees)</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Asks Anthropic's own edge which IP and country it sees through the bridge. Blocked country, local IP, Tor, split paths, real IP leaking, API 403 or no answer → Claude is blocked.</div>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Asks Anthropic's own edge which IP and country it sees through the bridge. Blocked country, local IP, Tor, split paths, real IP leaking or API 403 → Claude's connection is blocked. A check that can't run does not block.</div>
                 <div id="guardLocState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
                 <div style="display:flex;gap:6px;margin-top:6px">
                   <input id="guardCountries" type="text" spellcheck="false" class="num-input" style="flex:1;min-width:0;font-size:12px" placeholder="RU, BY, CN, IR …" />
@@ -2130,7 +2130,7 @@
         fw.textContent = !state.guardEnabled ? 'Guard off — Claude is not protected'
           : state.guardActive ? 'Firewall: Claude blocked ✓'
           : state.claudeSafe ? 'Firewall: open (bridge + location verified ✓)'
-          : 'Firewall rule MISSING — Claude is closed while AI DNS runs; approve the admin prompt to lock it';
+          : 'Firewall rule MISSING — Claude is NOT blocked; approve the admin prompt to lock it';
         fw.style.color = !state.guardEnabled ? 'var(--text-muted)' : (state.guardActive || state.claudeSafe) ? '#22C55E' : '#EF4444';
       }
       const loc = $('guardLocState');

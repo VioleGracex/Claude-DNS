@@ -1480,21 +1480,49 @@ function Sync-ClaudeLeakShieldForActiveBridge {
   [void](Remove-ClaudeLeakShieldRules)
  }
 }
-function Stop-ClaudeProcesses {
- $closed=@()
+function Get-ClaudeProcessIds {
+ $ids=@()
  try{
   foreach($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object {$_.ProcessName -like '*claude*' -and $_.ProcessName -ne 'ClaudeDns'})){
    $pth='';try{$pth=[string]$p.Path}catch{}
-   $isTarget=($p.ProcessName -ieq 'claude') -or ($pth -and ($pth -like '*\AnthropicClaude\*' -or $pth -like '*\claude-desktop\*' -or $pth -like '*\WindowsApps\Claude_*' -or ([IO.Path]::GetFileName($pth) -ieq 'claude.exe')))
-   if($isTarget){
-    try{Stop-Process -Id $p.Id -Force -ErrorAction Stop;$closed+=$p.ProcessName}catch{}
+   if(($p.ProcessName -ieq 'claude') -or ($pth -and ($pth -like '*\AnthropicClaude\*' -or $pth -like '*\claude-desktop\*' -or $pth -like '*\WindowsApps\Claude_*' -or ([IO.Path]::GetFileName($pth) -ieq 'claude.exe')))){$ids+=$p.Id}
+  }
+ }catch{}
+ return @($ids)
+}
+# Claude keeps running; only its already-open connections are cut (new ones are stopped by the firewall rules).
+# SetTcpEntry(DELETE_TCB) resets IPv4 TCP; IPv6 and UDP have no reset API, the rules stop their next packets.
+function Reset-ClaudeConnections {
+ $reset=0
+ try{
+  if(-not ('AgdnsTcpReset' -as [type])){
+   Add-Type -TypeDefinition @'
+using System;using System.Net;using System.Runtime.InteropServices;
+public static class AgdnsTcpReset{
+ [StructLayout(LayoutKind.Sequential)] public struct Row{public uint State;public uint LocalAddr;public uint LocalPort;public uint RemoteAddr;public uint RemotePort;}
+ [DllImport("iphlpapi.dll")] static extern int SetTcpEntry(ref Row row);
+ public static int Reset(string la,int lp,string ra,int rp){
+  var r=new Row();r.State=12;
+  r.LocalAddr=BitConverter.ToUInt32(IPAddress.Parse(la).GetAddressBytes(),0);
+  r.RemoteAddr=BitConverter.ToUInt32(IPAddress.Parse(ra).GetAddressBytes(),0);
+  r.LocalPort=(uint)(ushort)IPAddress.HostToNetworkOrder((short)lp);
+  r.RemotePort=(uint)(ushort)IPAddress.HostToNetworkOrder((short)rp);
+  return SetTcpEntry(ref r);
+ }
+}
+'@ -ErrorAction Stop
+  }
+  foreach($id in @(Get-ClaudeProcessIds)){
+   foreach($c in @(Get-NetTCPConnection -OwningProcess $id -State Established -ErrorAction SilentlyContinue)){
+    $la=[string]$c.LocalAddress;$ra=[string]$c.RemoteAddress
+    if($la -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $ra -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $ra -like '127.*'){continue}
+    try{if([AgdnsTcpReset]::Reset($la,[int]$c.LocalPort,$ra,[int]$c.RemotePort) -eq 0){$reset++}}catch{}
    }
   }
  }catch{}
- return @($closed | Select-Object -Unique)
+ return $reset
 }
 function Install-ClaudeKillSwitchRules([string[]]$Paths=@()) {
- $closed=@(Stop-ClaudeProcesses)
  $resolved=@(Discover-AdminClaudeExecutables $Paths)
  $sha=[Security.Cryptography.SHA256]::Create()
  $added=@()
@@ -1509,7 +1537,8 @@ function Install-ClaudeKillSwitchRules([string[]]$Paths=@()) {
    $added+=$ruleName
   }
  }finally{$sha.Dispose()}
- return [pscustomobject]@{Closed=$closed;Rules=$added}
+ $resetCount=Reset-ClaudeConnections
+ return [pscustomobject]@{Closed=@();ConnectionsReset=$resetCount;Rules=$added}
 }
 function New-FwAllowRule([string]$Name,[string]$DisplayName,[string]$Program,[string]$Protocol='Any',[string[]]$RemoteAddress=@(),[string]$RemotePort='',[string]$Service='') {
  $params=@{Name=$Name;DisplayName=$DisplayName;Group='Claude DNS';Direction='Outbound';Action='Allow';Enabled='True';Profile='Any';Protocol=$Protocol;ErrorAction='Stop'}
