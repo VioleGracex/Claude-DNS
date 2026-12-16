@@ -23,7 +23,7 @@ namespace AntigravityGeminiDns {
    (lastCode=="NRPT_CONFLICT"||lastCode=="NRPT_OR_HOSTS_CONFLICT"||lastCode=="HOSTS_CONFLICT"||lastCode=="NRPT_GPO_CONFLICT");
   bool CanOpenConflictResolver=>IsConflictCode(lastCode)||hasConflictBackup||altHostsActive||ConflictResolver.HasUserBackup();
   EnvReport envReport;
-  string lastConflictServices;
+  string lastConflictServices,lastConflictTargets;bool lastConflictAgUnlocker;
   bool envChecking;
   async Task RefreshEnvironmentBannerAsync(){
    if(envChecking||IsDisposed)return;
@@ -139,7 +139,7 @@ namespace AntigravityGeminiDns {
    if(!string.IsNullOrWhiteSpace(conflictServices))return "\n"+(L.En?"Blocked by: ":"Мешает сервис/правило: ")+conflictServices;
    return agUnlocker?"\n"+Doctor.AgUnlockerMarkerText:"";
   }
-  CodeInfo StatusInfo(string code,string conflictTargets=null,bool agUnlocker=false,string conflictServices=null){lastCode=CodeTable.TokenOf(code);Title(()=>BridgeTitle);Detail(()=>{var i=CodeTable.Lookup(code);return code==HealthMonitor.ProviderDown?(L.En?"Check the selected DNS profile below.":"Проверьте выбранный DNS-профиль ниже."):i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker,conflictServices)+"\n"+i.Action;});return CodeTable.Lookup(code);}
+  CodeInfo StatusInfo(string code,string conflictTargets=null,bool agUnlocker=false,string conflictServices=null){lastCode=CodeTable.TokenOf(code);lastConflictTargets=conflictTargets;lastConflictAgUnlocker=agUnlocker;Title(()=>BridgeTitle);Detail(()=>{var i=CodeTable.Lookup(code);return code==HealthMonitor.ProviderDown?(L.En?"Check the selected DNS profile below.":"Проверьте выбранный DNS-профиль ниже."):i.Text+ConflictTargetDetail(conflictTargets)+ConflictSourceDetail(agUnlocker,conflictServices)+"\n"+i.Action;});return CodeTable.Lookup(code);}
   void Settle(string engineOutput,long? evidenceRevision=null,string networkRevision=null){
    evidenceUncertain=false;networkEvidenceUtc=DateTime.UtcNow;offer=null;health=null;lastNotifiedCode=null;lastCheck=null;Present(engineOutput);
    if(evidenceRevision.HasValue&&(evidenceRevision.Value!=Volatile.Read(ref evidenceSerial)||networkRevision==null||networkRevision!=NetworkRevisionForEvidence()))InvalidateNetworkEvidence();
@@ -270,6 +270,8 @@ namespace AntigravityGeminiDns {
     var info=CodeTable.Lookup(lastCode);
     sb.Append(L.T("\r\nПоследнее сообщение: ")+info.Text+"\r\n"+(info.Action.Contains(L.T("«Подробнее»"))?"":L.T("Что делать: ")+info.Action+"\r\n")+L.T("Код: ")+lastCode+"\r\n");
    }
+   if(IsConflictCode(lastCode)&&!string.IsNullOrWhiteSpace(lastConflictTargets))
+    sb.Append((L.En?"Conflicting domains: ":"Конфликтующие домены: ")+lastConflictTargets+"\r\n"+(string.IsNullOrWhiteSpace(lastConflictServices)?"":(L.En?"Blocked by: ":"Мешает сервис/правило: ")+lastConflictServices+"\r\n")+(lastConflictAgUnlocker?Doctor.AgUnlockerMarkerText+"\r\n":""));
    if(!string.IsNullOrWhiteSpace(lastInstruction))sb.Append(L.T("\r\nИнструкция по ручному восстановлению:\r\n")+lastInstruction.Replace("\r\n","\n").Replace("\n","\r\n"));
    detailsBox.Text=sb.ToString();detailsBox.SelectionStart=0;detailsBox.SelectionLength=0;
    float s=LayoutScale;

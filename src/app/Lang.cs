@@ -797,7 +797,7 @@ namespace AntigravityGeminiDns {
    {"READ_SESSION_INPUT_LIMIT",new[]{"Check stopped","The check request could not be processed safely.","Run the check again."}},
    {"READ_SESSION_IDENTITY_CHANGED",new[]{"Check is stale","The check session context changed.","Run the check again."}},
    {"READ_SESSION_OUTPUT_LIMIT",new[]{"Too much data","The check response exceeds the allowed size.","Run the check again."}},
-   {"WMI_NOT_RESPONDING",new[]{"WMI is not responding","The WMI service is not responding; nothing was started.","Restart the WMI service or the computer and try again."}},
+   {"WMI_NOT_RESPONDING",new[]{"WMI is not responding","The WMI service is not responding; nothing was started.","Restart the \"Windows Management Instrumentation\" service (services.msc → Winmgmt → Restart) or the computer, then try again."}},
    {"STATE_INVALID",new[]{"Journal unreadable","The program's journal cannot be read; settings were not changed.","Keep state.json and open “Details”."}},
    {"STATE_VERSION_UNSUPPORTED",new[]{"Journal version unsupported","This version cannot process the journal; the journal and settings were retained.","Open the journal with a compatible program version."}},
    {"DNS_CACHE_FLUSH_UNCONFIRMED",new[]{"Recovery incomplete","The rules were removed, but DNS cache clearing was not confirmed; the journal was retained for recovery retry.","Retry recovery through the broker."}},

@@ -57,8 +57,9 @@ namespace AntigravityGeminiDns {
   // Claude guard: closes Claude and installs the firewall lock whenever the bridge or the location is not safe.
   // Runs even while the window is hidden in the tray — the guard must never depend on the UI being visible.
   System.Windows.Forms.Timer guardTimer;
-  readonly ClaudeLocationMonitor locationMon = new ClaudeLocationMonitor();
+  readonly ClaudeLocationMonitor locationMon = new ClaudeLocationMonitor { LockOwned = GuardCheck.TakeLocationLockMarker() };
   bool killSwitchActive, statusKnown, guardLocking, guardTicking;
+  string guardPending;   // "add" / "remove" / "lock" while a firewall change (and its admin prompt) is in progress: the button shows it
   DateTime lastGuardToastUtc = DateTime.MinValue;
   // last patcher dry-run / apply / restore report, shown inline in the Route page
   // v1.8: Telegram proxy supervisor, routed namespaces (for Site Doctor + hosts conflicts), last site check
@@ -859,6 +860,7 @@ namespace AntigravityGeminiDns {
     activeProxyIp,
     guardActive = killSwitchActive,              // the real Windows Firewall state, never the setting
     guardEnabled = settings.GuardClaude,
+    guardPending = guardPending ?? (guardLocking ? "lock" : null),
     guardLocation = settings.GuardLocation,
     blockedCountries = string.Join(", ", ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x => x)),
     claudeSafe = ClaudeSafe,
@@ -1597,7 +1599,7 @@ namespace AntigravityGeminiDns {
       settings.GuardLocation = !settings.GuardLocation;
       settings.Save();
       locationMon.Reset();
-      PushLog("INFO", "Location guard " + (settings.GuardLocation ? "on" : "off"));
+      PushLog("INFO", L.En ? "Location guard " + (settings.GuardLocation ? "on" : "off") : "Защита местоположения " + (settings.GuardLocation ? "включена" : "выключена"));
       PushState(settings.GuardLocation ? "Location guard is on" : "Location guard is off", "info");
       _ = GuardTickAsync(true);
       break;
@@ -2163,13 +2165,13 @@ namespace AntigravityGeminiDns {
      if (r != null && !IsDisposed) {
       var v = r.Value.Verdict;
       if (r.Value.Changed) {
-       PushLog(v.Safe ? "OK" : "WARN", "Location guard: " + v.Summary + (v.Safe ? "" : " · " + v.Reason));
+       PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));
        PushState(v.Safe ? null : "Claude's connection will be blocked: " + v.Reason, v.Safe ? "info" : "warn");
       }
       if (v.Safe && locationMon.LockOwned && !busy) {
        // Location good again: drop only our lock; the leak-shield stays while the bridge is active.
        var res = await Program.Elevate("killswitch-on", cancellationToken: lifeCts.Token);
-       if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", "Location guard: firewall lock for Claude removed"); PushState(); }
+       if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", L.En ? "Location guard: Claude's firewall lock removed" : "Защита местоположения: блок брандмауэра для Claude снят"); PushState(); }
       }
      }
     } else if (!bridgeActive) {
@@ -2192,29 +2194,32 @@ namespace AntigravityGeminiDns {
    if (guardLocking || busy || exiting || IsDisposed || !settings.GuardClaude) return;
    if (!locationMon.LockDue(killSwitchActive)) return;
    guardLocking = true; locationMon.LastLockTryUtc = DateTime.UtcNow;
+   PushState();
    try {
     SyncProgramFlagsFromSettings();
-    var res = await Program.Elevate("killswitch-lock", cancellationToken: lifeCts.Token);
+    var res = await Program.LockClaudeAsync(lifeCts.Token);
     FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"killswitch-lock exit={res.Code}\n{res.Output}");
     locationMon.LastLockFailed = res.Code != 0;
     if (res.Code == 0) {
      killSwitchActive = true; locationMon.MarkLocked();
      if (forLocation && bridgeActive) locationMon.LockOwned = true;
      string why = ClaudeBlockReason();
-     PushLog("OK", "Claude guard: Claude's connections blocked in Windows Firewall (" + why + "). The app stays open.");
-     if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) { lastGuardToastUtc = DateTime.UtcNow; ShowTrayWarning("Claude's connection blocked — " + why); }
+     PushLog("OK", L.En ? "Claude guard: Claude's connections blocked in Windows Firewall (" + why + "). The app stays open." : "Защита Claude: соединения Claude заблокированы в брандмауэре (" + why + "). Приложение не закрывается.");
+     if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) { lastGuardToastUtc = DateTime.UtcNow; ShowTrayWarning((L.En ? "Claude's connection blocked — " : "Соединение Claude заблокировано — ") + why); }
     } else {
-     PushLog("WARN", "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is NOT protected — approve the admin prompt.");
+     PushLog("WARN", L.En ? "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is NOT protected — approve the admin prompt." : "Защита Claude: блок брандмауэра не установлен (" + ExtractEngineError(res.Output, res.Code) + "). Claude НЕ защищён — подтвердите запрос администратора.");
     }
     PushState();
    } catch { locationMon.LastLockFailed = true; }
-   finally { guardLocking = false; }
+   finally { guardLocking = false; if (!IsDisposed && !exiting) PushState(); }
   }
 
   async Task ToggleGuardAsync() {
    if (busy) return;
    busy = true;
    bool next = !settings.GuardClaude;
+   guardPending = next ? "add" : "remove";
+   PushState();
    settings.GuardClaude = next;
    Program.KillSwitchEnabled = next;
    settings.Save();
@@ -2236,7 +2241,7 @@ namespace AntigravityGeminiDns {
     PushLog("WARN", ex.Message);
     PushState(ex.Message, "warn");
    } finally {
-    busy = false;
+    busy = false; guardPending = null;
     PushState();
    }
   }

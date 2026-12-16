@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
- [ValidateSet('status','diagnose','prepare','enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off','killswitch-lock')][string]$Action='status',
+ [ValidateSet('status','diagnose','prepare','enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off','killswitch-lock','killswitch-refresh')][string]$Action='status',
  [ValidateSet('status','enable','disable')][string]$Autostart,
  [ValidateSet('Registry','Task')][string]$AutostartMethod='Registry',
  [switch]$TrustProxy,[switch]$Plain,[switch]$LibraryOnly,[switch]$Repair,
@@ -1540,6 +1540,24 @@ function Install-ClaudeKillSwitchRules([string[]]$Paths=@()) {
  $resetCount=Reset-ClaudeConnections
  return [pscustomobject]@{Closed=@();ConnectionsReset=$resetCount;Rules=$added}
 }
+# While Claude is locked, cover Claude executables installed or updated since (a new claude-code version) without touching existing rules.
+# Not locked: nothing to do. Open connections are reset only when a rule was added.
+function Update-ClaudeKillSwitchRules {
+ $existing=@(Get-ClaudeKillSwitchRules | ForEach-Object {[string]$_.Name})
+ if($existing.Count -eq 0){return [pscustomobject]@{Locked=$false;Added=@();ConnectionsReset=0}}
+ $sha=[Security.Cryptography.SHA256]::Create();$added=@()
+ try{
+  foreach($exe in @(Discover-AdminClaudeExecutables @())){
+   $tag=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($exe.ToLowerInvariant()))) -replace '-','').Substring(0,12)
+   $ruleName='CLAUDEDNS-KillSwitch-'+$tag
+   if($existing -contains $ruleName){continue}
+   New-NetFirewallRule -Name $ruleName -DisplayName ('Claude DNS Kill-Switch ('+[IO.Path]::GetFileName($exe)+')') -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Program $exe -Protocol Any -ErrorAction Stop | Out-Null
+   $added+=$ruleName
+  }
+ }finally{$sha.Dispose()}
+ $reset=0;if($added.Count -gt 0){$reset=Reset-ClaudeConnections}
+ return [pscustomobject]@{Locked=$true;Added=$added;ConnectionsReset=$reset}
+}
 function New-FwAllowRule([string]$Name,[string]$DisplayName,[string]$Program,[string]$Protocol='Any',[string[]]$RemoteAddress=@(),[string]$RemotePort='',[string]$Service='') {
  $params=@{Name=$Name;DisplayName=$DisplayName;Group='Claude DNS';Direction='Outbound';Action='Allow';Enabled='True';Profile='Any';Protocol=$Protocol;ErrorAction='Stop'}
  if($Program){$params['Program']=$Program}
@@ -2438,16 +2456,16 @@ function Invoke-Engine {
    'disable'{return (Set-Autostart -Enable $false)}
   }
  }
- if(@($script:Targets).Count -lt 1 -and $Action -notin @('restore','rollback-conflicts','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off','killswitch-lock')){throw 'ENGINE_TARGETS_MISSING: profiles.json not found next to Engine.ps1 and no -Targets given'}
- if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off','killswitch-lock') -and !(Test-Admin)){throw 'ADMIN_REQUIRED: approve Windows UAC for this operation'}
+ if(@($script:Targets).Count -lt 1 -and $Action -notin @('restore','rollback-conflicts','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off','killswitch-lock','killswitch-refresh')){throw 'ENGINE_TARGETS_MISSING: profiles.json not found next to Engine.ps1 and no -Targets given'}
+ if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off','killswitch-lock','killswitch-refresh') -and !(Test-Admin)){throw 'ADMIN_REQUIRED: approve Windows UAC for this operation'}
  $lock=$null
  try {
-  if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off','killswitch-lock')){
+  if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off','killswitch-lock','killswitch-refresh')){
    Initialize-StateDirectory;$lock=Open-OperationLock
    # The program that asked for this elevation stopped waiting at NotAfterMs (a UAC prompt approved too late): change nothing.
    if($script:NotAfterMs -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt $script:NotAfterMs){throw 'ELEVATION_EXPIRED: approved after the requesting program stopped waiting; nothing was changed'}
   }
-  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[void](Remove-ClaudeKillSwitchRules);[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-lock'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch locked';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
+  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[void](Remove-ClaudeKillSwitchRules);[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-refresh'{$u=Update-ClaudeKillSwitchRules;[pscustomobject]@{State=$(if($u.Locked){'Kill-switch locked'}else{'Kill-switch not locked'});Code=$(if($u.Locked){'KILLSWITCH_ON'}else{'KILLSWITCH_OFF'});KillSwitchActive=$u.Locked;Rules=@($u.Added);ConnectionsReset=$u.ConnectionsReset}};'killswitch-lock'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch locked';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
  }finally{if($lock){$lock.Dispose()}}
 }
 if($ReadOnlySession) {

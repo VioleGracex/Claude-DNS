@@ -77,7 +77,12 @@ namespace AntigravityGeminiDns {
   public string ZapretGameFilter = "off";       // off / all / tcp / udp
   public bool PublicNodesAcknowledged;          // user accepted the risk of free public VPN servers
   public bool ZapretAutostart = true;           // service starts with Windows
-  public string TgProxySecret="";
+  // The Telegram proxy secret is stored encrypted for this Windows user (DPAPI). Files from before 2.2.2 kept it in plain text
+  // under "TgProxySecret": it is read once and written back encrypted on the next save.
+  [System.Text.Json.Serialization.JsonIgnore]public string TgProxySecret{get=>SecretBox.Unprotect(TgProxySecretProtected);set=>TgProxySecretProtected=SecretBox.Protect(value);}
+  public string TgProxySecretProtected="";
+  [System.Text.Json.Serialization.JsonPropertyName("TgProxySecret")][System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+  public string LegacyTgProxySecret{get=>null;set{if(!string.IsNullOrEmpty(value)&&string.IsNullOrEmpty(TgProxySecretProtected))TgProxySecret=value;}}
   public string TgProxyEnginePath="";
   public static string UserDataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppIdentity.StorageName);
   internal static string FilePath=>Path.Combine(UserDataDir,"settings.json");

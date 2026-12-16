@@ -25,6 +25,9 @@ namespace AntigravityGeminiDns {
  }
  public static class ElevatedStartup {
   public const string TaskName="AI DNS Elevated Logon";
+  // Companion task: the protected copy runs "--guard-check" at logon and every 5 minutes, so Claude stays blocked on an
+  // unsafe path while AI DNS is closed. Created and removed together with the logon task; its failure never fails them.
+  public const string GuardTaskName="AI DNS Claude Guard";
   public const int Ok=0,Failed=1,NotAdmin=2,AccountMismatch=3,BadSource=4,CopyFailed=5,UnsafeFolder=6,TaskFailed=7,VerifyFailed=8,Cancelled=1223;
   public static string InstallDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"AI DNS");
   public static string InstalledExe=>Path.Combine(InstallDir,"AiDns.exe");
@@ -58,6 +61,43 @@ namespace AntigravityGeminiDns {
     new XElement(ns+"Actions",new XAttribute("Context","Author"),new XElement(ns+"Exec",new XElement(ns+"Command",exe),new XElement(ns+"Arguments","--minimized")))));
    using var sw=new Utf16StringWriter();doc.Save(sw);return sw.ToString();
   }
+  internal static string BuildGuardTaskXml(string sid,string exe,DateTime startLocal) {
+   if(!ValidSid(sid))throw new ArgumentException("SID");if(!ValidExePath(exe))throw new ArgumentException("EXE");
+   XNamespace ns="http://schemas.microsoft.com/windows/2004/02/mit/task";
+   var doc=new XDocument(new XDeclaration("1.0","UTF-16",null),new XElement(ns+"Task",new XAttribute("version","1.4"),
+    new XElement(ns+"RegistrationInfo",new XElement(ns+"Description","AI DNS: keeps Claude Desktop/CLI blocked in Windows Firewall on an unsafe connection while AI DNS is closed (never closes Claude). Remove it by turning off 'Start with admin rights'.")),
+    new XElement(ns+"Triggers",
+     new XElement(ns+"LogonTrigger",new XElement(ns+"Enabled","true"),new XElement(ns+"UserId",sid),new XElement(ns+"Delay","PT1M")),
+     new XElement(ns+"TimeTrigger",new XElement(ns+"Repetition",new XElement(ns+"Interval","PT5M"),new XElement(ns+"StopAtDurationEnd","false")),new XElement(ns+"StartBoundary",startLocal.ToString("yyyy-MM-dd'T'HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)),new XElement(ns+"Enabled","true"))),
+    new XElement(ns+"Principals",new XElement(ns+"Principal",new XAttribute("id","Author"),new XElement(ns+"UserId",sid),new XElement(ns+"LogonType","InteractiveToken"),new XElement(ns+"RunLevel","HighestAvailable"))),
+    new XElement(ns+"Settings",new XElement(ns+"MultipleInstancesPolicy","IgnoreNew"),new XElement(ns+"DisallowStartIfOnBatteries","false"),new XElement(ns+"StopIfGoingOnBatteries","false"),
+     new XElement(ns+"AllowHardTerminate","true"),new XElement(ns+"StartWhenAvailable","true"),new XElement(ns+"ExecutionTimeLimit","PT10M"),new XElement(ns+"Hidden","true"),new XElement(ns+"Enabled","true")),
+    new XElement(ns+"Actions",new XAttribute("Context","Author"),new XElement(ns+"Exec",new XElement(ns+"Command",exe),new XElement(ns+"Arguments","--guard-check")))));
+   using var sw=new Utf16StringWriter();doc.Save(sw);return sw.ToString();
+  }
+  static string GuardTaskCommand(bool create,string sid,string xmlFile) {
+   if(!ValidSid(sid))throw new ArgumentException("SID");
+   string command=create?"$xml=[IO.File]::ReadAllText("+PsLiteral(xmlFile)+");$null=$f.RegisterTask("+PsLiteral(GuardTaskName)+",$xml,6,"+PsLiteral(sid)+",$null,3,$null);":
+    "try{$f.DeleteTask("+PsLiteral(GuardTaskName)+",0)}catch{if($_.Exception.HResult -ne -2147024894){throw}};";
+   return "try{$s=New-Object -ComObject 'Schedule.Service';$s.Connect();$f=$s.GetFolder('\\');"+command+"exit 0}catch{[Console]::Error.Write($_.Exception.Message);exit 1}";
+  }
+  // Best effort: the logon task is the contract; a missing guard task only loses the closed-app guard.
+  static void EnsureGuardTask(string sid,string dir,string exe){
+   string xmlFile=Path.Combine(dir,"guard-task.xml");
+   try{File.WriteAllText(xmlFile,BuildGuardTaskXml(sid,exe,DateTime.Now.AddMinutes(1)),Encoding.Unicode);Run(GuardTaskCommand(true,sid,xmlFile),30000);}
+   catch{}finally{try{File.Delete(xmlFile);}catch{}}
+  }
+  // Running as the elevated protected copy with the logon task on: make sure the guard task exists (one quick query when it does).
+  public static void EnsureGuardTaskIfOn(){
+   try{
+    if(!Program.IsAdmin()||!string.Equals(Path.GetFullPath(Environment.ProcessPath??""),Path.GetFullPath(InstalledExe),StringComparison.OrdinalIgnoreCase))return;
+    string sid=WindowsIdentity.GetCurrent().User.Value;
+    if(Query(InstalledExe).State!=ElevatedStartupState.On)return;
+    var probe=Run("try{$s=New-Object -ComObject 'Schedule.Service';$s.Connect();$null=$s.GetFolder('\\').GetTask("+PsLiteral(GuardTaskName)+");exit 0}catch{exit 2}",20000);
+    if(probe.Code==2)EnsureGuardTask(sid,InstallDir,InstalledExe);
+   }catch{}
+  }
+  static void RemoveGuardTask(string sid){try{Run(GuardTaskCommand(false,sid,null),20000);}catch{}}
   sealed class Utf16StringWriter:StringWriter{public override Encoding Encoding=>Encoding.Unicode;}
   // What a registered task really does, read back from its XML: the program, the privilege level and the account.
   internal static (string Exe,bool Highest,string Sid,bool Enabled)? ParseTaskXml(string xml) {
@@ -245,10 +285,11 @@ namespace AntigravityGeminiDns {
    // An unexpected readback is unconfirmed. Do not delete a task that may have
    // changed independently after creation, especially when the read itself failed.
    int verified=back.Success&&back.Xml!=null&&OwnedTask(back.Xml,sid)&&ParseTaskXml(back.Xml).Value.Enabled&&CopyMatches(dest,expectedHash)?Ok:VerifyFailed;
-   if(verified==Ok)session.ServicePending=false;return verified;
+   if(verified==Ok){session.ServicePending=false;EnsureGuardTask(sid,dir,dest);}return verified;
   }
   static int Disable(string sid,StartupProtocol.Session session)=>WithOwnedTask(sid,ReadTask,exists=>DisableOwned(sid,exists,session));
   static int DisableOwned(string sid,bool exists,StartupProtocol.Session session) {
+   RemoveGuardTask(sid);
    if(!exists)return Ok;   // no task proves no ownership of a leftover protected copy
    int deleted=WithOwnedTask(sid,ReadTask,present=>!present?Ok:RunMutation(session,TaskCommand(false,sid,null,false),20000)==0?Ok:TaskFailed);
    if(deleted!=Ok)return deleted;

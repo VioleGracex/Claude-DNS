@@ -525,7 +525,7 @@ namespace AntigravityGeminiDns {
    return(info,()=>ScriptStore.Verify(staged));
   }
   public static async Task<(int Code,string Output)> Engine(string action,bool trust=false,bool plain=false,string[] servers=null,string template=null,string profileName=null,CancellationToken cancellationToken=default,TimeSpan? deadline=null,bool repair=false,string expectedRevision=null,string[] targetScope=null,long? expectedUntilMs=null,long? notAfterMs=null,string expectedRouteContext=null,string[] expectedRouteDestinations=null,ConflictActionOptions conflictOptions=null) {
-   bool mutating=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock";
+   bool mutating=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh";
    if(mutating&&!ReceiptHold.Admitted)return(1,"{\"Code\":\"DURABLE_ADMISSION_FAILED\"}");
    TimeSpan limit=deadline??Deadline(action);
    cancellationToken.ThrowIfCancellationRequested();
@@ -661,6 +661,8 @@ namespace AntigravityGeminiDns {
    var pending=PendingElevation.InspectPrior(inheritedId,action,inheritedNotAfterMs);
    return pending==PendingElevation.State.Busy?"OPERATION_IN_PROGRESS":pending==PendingElevation.State.Unresolved?"PREVIOUS_CHILD_OR_RECOVERY_UNCONFIRMED":null;
   }
+  // Blocks Claude in Windows Firewall. Under "Start with admin rights" this window is already elevated, so no UAC prompt appears.
+  public static Task<(int Code,string Output)> LockClaudeAsync(CancellationToken cancellationToken=default)=>Elevate("killswitch-lock",cancellationToken:cancellationToken);
   public static async Task<(int Code,string Output)> Elevate(string action,bool trust=false,bool plain=false,string[] servers=null,string template=null,string profileName=null,CancellationToken cancellationToken=default,bool repair=false,Action started=null,string expectedRevision=null,long? expectedUntilMs=null,long? requestedNotAfterMs=null,string expectedRouteContext=null,string[] expectedRouteDestinations=null,ConflictActionOptions conflictOptions=null) {
    cancellationToken.ThrowIfCancellationRequested();
    string admission=EnableAdmission(action);
@@ -703,7 +705,7 @@ namespace AntigravityGeminiDns {
      int childExit=p.ExitCode;
      // This code is emitted only by this executable before it can launch an engine.
      // The parent has just observed its exact child exit, even if the receipt store was unavailable.
-     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock")){
+     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh")){
       PendingElevation.Clear(id);
       return(1,JsonSerializer.Serialize(new{State="Not changed",Code="DURABLE_ADMISSION_FAILED",OperationId=id},JsonOptions));
      }
@@ -835,7 +837,7 @@ namespace AntigravityGeminiDns {
    }
    if(args.Contains("--help")||args.Contains("-h")||args.Contains("/?"))return;
    var knownFlags=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
-    "--network","--route-context","--plain","--trust-proxy","--integration","--port53","--doctor","--policy-legacy-preview","--policy-direct-preview",
+    "--network","--route-context","--plain","--trust-proxy","--integration","--port53","--doctor","--guard-check","--policy-legacy-preview","--policy-direct-preview",
     "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch-lock","--killswitch","--no-killswitch",
     "--autostart-status","--autostart-enable","--autostart-disable",
     "--benchmark","--no-history","--profiles-list","--verify-scripts","--version","--preflight","--codes-list","--repair","--minimized","--claude-cli","--cli","--desktop","--claude-desktop","--gemini-desktop","--gemini","--browser","--no-core"
@@ -1091,6 +1093,8 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     // Read-only: who listens on local port 53 (owner PID, process name). Exit 0 = port free, 1 = busy; the JSON lists the holders.
     if(args.Length==1&&args[0]=="--port53"){var holders=LocalPort53.Find();Console.WriteLine(JsonSerializer.Serialize(holders,JsonOptions));return holders.Length==0?0:1;}
     // Read-only, unelevated: Doctor's layers as JSON. Exit 0 = off or complete bounded network evidence; 1 = measured failure; 2 = incomplete/stale evidence.
+    // Background Claude guard (elevated logon/5-minute task). No window, never closes a program, never prompts; a no-op while the window is open.
+    if(args.Length==1&&args[0]=="--guard-check")return GuardCheck.Run();
     if(args.Length==1&&args[0]=="--doctor"){var rep=Doctor.RunAsync(new LiveDoctorProbe(),default).GetAwaiter().GetResult();Console.WriteLine(rep.ToJson());return rep.ExitCode;}
     // Preferences in one file (v1.4). Touches only settings.json: the bridge, autostart and the journal are not changed. A running window keeps its own copy until it saves.
     if(args.Length==2&&args[0]=="--config-export"){File.WriteAllText(args[1],ConfigFile.Export(AppSettings.Load()));Console.WriteLine("CONFIG_EXPORTED "+args[1]);return 0;}
@@ -1303,7 +1307,7 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
      var netArgs=ParseNetworkArgs(args);
      {int sd=Array.IndexOf(args,"--service-dns");if(sd>=0){string v=sd+1<args.Length?args[sd+1]:"";if(action!="enable"||!ServiceDns.ValidSpec(v))throw new ArgumentException("--service-dns requires enable and a valid value");ServiceDns.Spec=v;}}
      string profName=args.Contains("--profile")&&Array.IndexOf(args,"--profile")+1<args.Length?args[Array.IndexOf(args,"--profile")+1]:null;
-     bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock";
+     bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh";
      var conflictOpts=action=="resolve-conflicts"||action=="rollback-conflicts"?new ConflictActionOptions{
       Stale=args.Contains("--resolve-stale"),Nrpt=args.Contains("--resolve-nrpt"),Hosts=args.Contains("--resolve-hosts"),
       Doh=args.Contains("--resolve-doh"),Firewall=args.Contains("--resolve-firewall"),AltHosts=args.Contains("--alt-hosts"),
@@ -1392,6 +1396,8 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
       Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);Application.ThreadException+=(s,e)=>UiDiag.Thread(e.Exception);
       // Judge the previous window session, then mark this one as running.
       CrashGuard.Start();
+      // Elevated protected copy ("Start with admin rights" set up by an older version): add the closed-app Claude guard task.
+      if(IsAdmin())_=Task.Run(ElevatedStartup.EnsureGuardTaskIfOn);
       bool abortedBusy=false;
       if(WebUiForm.CanUseWebView2()){
        FileLog.Enabled=true;

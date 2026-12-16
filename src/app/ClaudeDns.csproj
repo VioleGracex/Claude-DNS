@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
     <AssemblyName>AiDns</AssemblyName>
-    <Version>2.2.1</Version>
+    <Version>2.2.2</Version>
     <SatelliteResourceLanguages>en;ru</SatelliteResourceLanguages>
     <Product>AI DNS</Product>
     <AssemblyTitle>AI DNS</AssemblyTitle>

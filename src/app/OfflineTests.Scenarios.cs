@@ -35,9 +35,10 @@ namespace AntigravityGeminiDns {
    using(var request=LiveScenarioTransport.DohRequest(new Uri("https://example.com/dns-query"),new byte[12]))Check(request.Version==HttpVersion.Version20&&request.VersionPolicy==System.Net.Http.HttpVersionPolicy.RequestVersionExact&&request.Content.Headers.ContentType.MediaType=="application/dns-message","scenario existing HTTP2 DoH contract preserved");
    var ctx=new ScenarioContext("client-sha","AG-STREAM","network","pack","provider","policy");var now=DateTimeOffset.UtcNow;
    var fixture=new ScenarioFixture();var receipt=ScenarioProbes.Run(fixture,ctx,()=>ctx,false).GetAwaiter().GetResult();
-   Check(fixture.Heads==4&&receipt.Readiness=="UNKNOWN"&&receipt.Signals.Count(x=>x.Layer=="modern-rr"&&x.Outcome=="UNKNOWN")==8,"scenario network success never fills app/browser");
-   var dual=new ScenarioFixture{V6="2606:4700:4700::1111"};ScenarioProbes.Run(dual,ctx,()=>ctx,true).GetAwaiter().GetResult();Check(dual.Heads==8,"scenario dual stack measured independently");
-   var badV6=new ScenarioFixture{V6="fe80::1"};var broken=ScenarioProbes.Run(badV6,ctx,()=>ctx,false).GetAwaiter().GetResult();Check(badV6.Heads==4&&broken.Signals.Any(x=>x.Family=="IPv6"&&x.Outcome=="FAILED"),"scenario broken IPv6 cannot erase IPv4 evidence");
+   int hostCount=ScenarioProbes.Hosts.Length;   // one HEAD per catalog host and family; the catalog grew with the Claude hosts
+   Check(fixture.Heads==hostCount&&receipt.Readiness=="UNKNOWN"&&receipt.Signals.Count(x=>x.Layer=="modern-rr"&&x.Outcome=="UNKNOWN")==2*hostCount,"scenario network success never fills app/browser");
+   var dual=new ScenarioFixture{V6="2606:4700:4700::1111"};ScenarioProbes.Run(dual,ctx,()=>ctx,true).GetAwaiter().GetResult();Check(dual.Heads==2*hostCount,"scenario dual stack measured independently");
+   var badV6=new ScenarioFixture{V6="fe80::1"};var broken=ScenarioProbes.Run(badV6,ctx,()=>ctx,false).GetAwaiter().GetResult();Check(badV6.Heads==hostCount&&broken.Signals.Any(x=>x.Family=="IPv6"&&x.Outcome=="FAILED"),"scenario broken IPv6 cannot erase IPv4 evidence");
    Check(ScenarioProbes.Fresh(receipt,ctx,now.AddSeconds(1)),"scenario fresh context");
    Check(!ScenarioProbes.Fresh(receipt,ctx with{Provider="edited-pins"},now.AddSeconds(1)),"scenario provider revision invalidates");
    Check(!ScenarioProbes.Fresh(receipt,ctx,now.AddMinutes(6)),"scenario expiry");

@@ -3,7 +3,8 @@
       defined; the release build of src\app removes OfflineTests*, SyntheticScenarios and UiSurfaceCheck* instead. -->
  <PropertyGroup>
   <OutputType>Exe</OutputType>
-  <TargetFramework>net10.0-windows</TargetFramework>
+  <TargetFramework>net9.0-windows</TargetFramework>
+  <NoWarn>$(NoWarn);WFO1000</NoWarn>
   <UseWindowsForms>true</UseWindowsForms>
   <ImplicitUsings>disable</ImplicitUsings>
   <Nullable>disable</Nullable>

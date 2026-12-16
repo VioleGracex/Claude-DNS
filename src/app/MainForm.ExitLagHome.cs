@@ -259,14 +259,18 @@ namespace AntigravityGeminiDns {
    if(elKillSwitchBtn!=null){
     // Shows the real firewall state, never just the setting: "armed" means guard is on but no rule exists yet.
     bool ruleOn=killSwitchActive||settings.GuardClaude;
-    elKillSwitchBtn.Text=killSwitchActive
+    string pending=guardPending??(locking?"lock":null);
+    elKillSwitchBtn.Text=pending=="add"?(L.En?"Anthropic Block: adding rule…":"Блок Anthropic: добавление…")
+     :pending=="remove"?(L.En?"Anthropic Block: removing rule…":"Блок Anthropic: удаление…")
+     :pending=="lock"?(L.En?"Anthropic Block: blocking Claude…":"Блок Anthropic: блокировка Claude…")
+     :killSwitchActive
      ?(L.En?"Anthropic Block: ON (Remove)":"Блок Anthropic: ВКЛ (Убрать)")
      :settings.GuardClaude
      ?(IsBridgeSafeForClaude?(L.En?"Anthropic Block: armed (Remove)":"Блок Anthropic: готов (Убрать)"):(L.En?"Anthropic Block: NO RULE (Remove)":"Блок Anthropic: НЕТ ПРАВИЛА (Убрать)"))
      :(L.En?"Anthropic Block: OFF (Add)":"Блок Anthropic: ВЫКЛ (Добавить)");
     elKillSwitchBtn.SetFill(ruleOn?Theme.AmberSolid:Theme.Raised);
     elKillSwitchBtn.ForeColor=ruleOn?Theme.ActionOn:Theme.Text;
-    elKillSwitchBtn.Enabled=!busy;
+    elKillSwitchBtn.Enabled=!busy&&pending==null;
    }
    UpdateChromeMasterSwitch();
   }

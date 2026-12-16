@@ -74,4 +74,5 @@ venv/
 /docs/evidence/
 
 # Local Claude Code session config (machine-specific paths)
-/.claude/
+/.claude/*
+!/.claude/skills/

@@ -279,21 +279,26 @@ namespace AntigravityGeminiDns {
    if(want){
     if(!IsBridgeSafeForClaude){
      EnforceClaudeGuard(forceClose:true);
-     if(!busy&&!killSwitchActive){
+     if(!busy&&!killSwitchActive&&guardPending==null){
+      guardPending="add";tgGuard.Enabled=false;RefreshExitLagHome();
       try{
        var res=await Program.Elevate("killswitch-on",cancellationToken:lifeCts.Token);
-       if(!IsDisposed&&res.Code==0){killSwitchActive=true;Log("Kill-Switch брандмауэра включён для Claude.");}
+       if(!IsDisposed&&res.Code==0){killSwitchActive=true;Log(L.En?"Firewall kill-switch on for Claude.":"Kill-Switch брандмауэра включён для Claude.");}
       }catch{}
+      finally{guardPending=null;if(!IsDisposed)tgGuard.Enabled=true;}
      }
     }
    }else{
-    if(!busy){
+    if(!busy&&guardPending==null){
+     guardPending="remove";tgGuard.Enabled=false;RefreshExitLagHome();
      try{
       var res=await Program.Elevate("killswitch-off",cancellationToken:lifeCts.Token);
-      if(!IsDisposed&&res.Code==0){killSwitchActive=false;Log("Kill-Switch брандмауэра отключён.");}
+      if(!IsDisposed&&res.Code==0){killSwitchActive=false;Log(L.En?"Firewall kill-switch off.":"Kill-Switch брандмауэра отключён.");}
      }catch{}
+     finally{guardPending=null;if(!IsDisposed)tgGuard.Enabled=true;}
     }
    }
+   if(IsDisposed)return;
    RefreshExitLagHome();
    RefreshAppDetail();
   }
@@ -326,15 +331,17 @@ namespace AntigravityGeminiDns {
    RefreshLocationRow();
   }
   internal async Task ToggleAnthropicBlockRuleAsync(){
-   if(busy||IsDisposed)return;
+   if(busy||IsDisposed||guardPending!=null)return;
    bool next=!(killSwitchActive||settings.GuardClaude);
    guardUpdating=true;try{tgGuard.Checked=next;}finally{guardUpdating=false;}
    settings.GuardClaude=next;Program.KillSwitchEnabled=next;SaveSettings();
    if(!windowSession.Interactive)return;
+   guardPending=next?"add":"remove";tgGuard.Enabled=false;RefreshExitLagHome();
    try{
     var res=await Program.Elevate(next?"killswitch-on":"killswitch-off",cancellationToken:lifeCts.Token);
-    if(!IsDisposed&&res.Code==0){killSwitchActive=next;Log(next?"Anthropic location-block rule added (Firewall + Guard).":"Anthropic location-block rule removed.");}
+    if(!IsDisposed&&res.Code==0){killSwitchActive=next;Log(next?(L.En?"Anthropic block rule added (Firewall + Guard).":"Правило блокировки Anthropic добавлено (брандмауэр + защита)."):(L.En?"Anthropic block rule removed.":"Правило блокировки Anthropic удалено."));}
    }catch{}
+   finally{guardPending=null;if(!IsDisposed)tgGuard.Enabled=true;}
    if(!IsDisposed){RefreshExitLagHome();RefreshAppDetail();}
   }
   partial void ConfirmPreviousCopyForTests(string path,ref bool? decision);

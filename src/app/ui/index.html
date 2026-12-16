@@ -2123,10 +2123,20 @@
       $('kpiCov').textContent = activeProf.coverageRatio || '—';
     }
 
-    $('settingsGuardBtn').textContent = state.guardEnabled ? 'Remove Block Rule' : 'Add Block Rule';
+    {
+      const gb = $('settingsGuardBtn'), gp = state.guardPending;
+      gb.innerHTML = gp === 'add' ? '<span class="spinner"></span> Adding rule…'
+        : gp === 'remove' ? '<span class="spinner"></span> Removing rule…'
+        : gp === 'lock' ? '<span class="spinner"></span> Blocking Claude…'
+        : (state.guardEnabled ? 'Remove Block Rule' : 'Add Block Rule');
+      gb.setAttribute('aria-busy', gp ? 'true' : 'false');
+    }
     {
       const fw = $('guardFwState');
-      if (fw) {
+      if (fw && state.guardPending) {
+        fw.textContent = 'Waiting for Windows — approve the admin prompt if one appears…';
+        fw.style.color = '#F59E0B';
+      } else if (fw) {
         fw.textContent = !state.guardEnabled ? 'Guard off — Claude is not protected'
           : state.guardActive ? 'Firewall: Claude blocked ✓'
           : state.claudeSafe ? 'Firewall: open (bridge + location verified ✓)'
@@ -2143,7 +2153,7 @@
       const tgl = $('tgGuardLocation'); if (tgl) tgl.classList.toggle('off', !state.guardLocation);
       const ci = $('guardCountries'); if (ci && document.activeElement !== ci) ci.value = state.blockedCountries || '';
     }
-    $('settingsGuardBtn').disabled = state.busy;
+    $('settingsGuardBtn').disabled = state.busy || !!state.guardPending;
     $('settingsProxyBtn').textContent = state.env.proxyBypassedForAi ? 'Restore Proxy' : 'Bypass Proxy for AI';
     $('tgCloseTray').classList.toggle('off', !state.settings.closeToTray);
     $('tgAutostart').classList.toggle('off', !state.settings.autostart);

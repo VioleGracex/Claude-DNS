@@ -508,7 +508,7 @@ namespace AntigravityGeminiDns {
     }
     if(settings.GuardClaude&&ClaudeGuard.IsClaudeProcess(Path.GetFileNameWithoutExtension(exe),exe)&&!IsBridgeSafeForClaude){
      EnforceClaudeGuard();   // starts, but its connections stay blocked until the bridge/location is safe
-     Log("Claude запущен, но его соединения заблокированы: "+ClaudeBlockReason()+".");
+     Log((L.En?"Claude started, but its connections are blocked: ":"Claude запущен, но его соединения заблокированы: ")+ClaudeBlockReason()+".");
     }
     Process.Start(new ProcessStartInfo(exe,args){UseShellExecute=true});
    }catch(Exception ex){MessageBox.Show(this,ex.Message,Text);}
