@@ -68,7 +68,7 @@ jobs:
       # A tag v* gets a draft release with the portable ZIP and SHA256SUMS.txt: a person reviews and publishes it.
       - name: Draft release for a tag
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: |
