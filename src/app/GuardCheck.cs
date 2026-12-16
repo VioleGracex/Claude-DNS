@@ -26,11 +26,13 @@ namespace AntigravityGeminiDns {
    }catch{return null;}
   }
   // What to do, from facts only. Returns null when Claude is safe.
+  // Same rule as the window: evidence of a bad location blocks; without the bridge only a positive check allows Claude.
   internal static string Decide(bool guardOn,bool bridgeActive,LocationVerdict verdict){
    if(!guardOn)return null;
-   if(!bridgeActive)return "bridge not active";
    if(verdict!=null&&!verdict.Safe)return verdict.Reason;
-   return null;
+   if(bridgeActive)return null;
+   if(verdict!=null&&verdict.Code=="LOCATION_OK")return null;
+   return "bridge not active and the connection is not verified";
   }
 
   public static int Run(){
@@ -43,7 +45,7 @@ namespace AntigravityGeminiDns {
    var st=ParseStatus(status.Output);
    if(st==null){FileLog.Write("GUARD","WARN","Background guard: status unreadable; nothing changed");Console.WriteLine("GUARD_STATUS_UNKNOWN");return 1;}
    LocationVerdict verdict=null;
-   if(st.Value.Active&&settings.GuardLocation){
+   if(settings.GuardLocation){
     try{
      var env=EnvironmentInspector.Inspect(true,false,null);
      verdict=ClaudeLocationGuard.CheckAsync(settings.BlockedCountries,env.VpnOrProxyActive,env.VpnSource,cts.Token).GetAwaiter().GetResult();
@@ -51,10 +53,10 @@ namespace AntigravityGeminiDns {
    }
    string reason=Decide(true,st.Value.Active,verdict);
    if(reason==null){
-    // Location good again and this check owned the lock: remove only the kill-switch (the leak-shield stays with the bridge).
-    if(st.Value.Locked&&st.Value.Active&&File.Exists(MarkerPath)){
-     var un=Program.RunAdmittedAdminMutationAsync("killswitch-on",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
-     if(un.Code==0){try{File.Delete(MarkerPath);}catch{}FileLog.Write("GUARD","OK","Background guard: location OK again, Claude's firewall lock removed");}
+    // Path good (bridge, or verified without it): remove the lock. With the bridge the leak-shield stays; without it both go.
+    if(st.Value.Locked){
+     var un=Program.RunAdmittedAdminMutationAsync(st.Value.Active?"killswitch-on":"killswitch-off",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
+     if(un.Code==0){try{File.Delete(MarkerPath);}catch{}FileLog.Write("GUARD","OK","Background guard: connection verified, Claude's firewall lock removed");}
     }
     Console.WriteLine("GUARD_SAFE");return 0;
    }

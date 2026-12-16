@@ -37,8 +37,8 @@ namespace AntigravityGeminiDns {
    tgFailover.Icon=IconKind.Sliders;tgFailover.ShowIconTile=false;tgFailover.Text=L.T("Предлагать резерв");tgFailover.Subtitle="";tgFailover.Font=Theme.FontBody();tgFailover.Divider=false;tgFailover.Bounds=new Rectangle(0,90,cw,32);b.Controls.Add(tgFailover);
    settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));
    tgFailover.Checked=settings.AutoFailover;tgFailover.CheckedChanged+=(_,__)=>{settings.AutoFailover=tgFailover.Checked;SaveSettings();};
-   tgGuard.Icon=IconKind.Shield;tgGuard.ShowIconTile=false;tgGuard.Text=L.En?"Block Claude without bridge":"Блокировать Claude без моста";tgGuard.Subtitle="";tgGuard.Font=Theme.FontBody();tgGuard.Divider=false;tgGuard.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgGuard);
-   settingsTip.SetToolTip(tgGuard,L.T("Блокировать соединения Claude Desktop/CLI в брандмауэре без моста (приложение не закрывается)"));
+   tgGuard.Icon=IconKind.Shield;tgGuard.ShowIconTile=false;tgGuard.Text=L.En?"Block Claude on an unsafe connection":"Блокировать Claude при небезопасном соединении";tgGuard.Subtitle="";tgGuard.Font=Theme.FontBody();tgGuard.Divider=false;tgGuard.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgGuard);
+   settingsTip.SetToolTip(tgGuard,L.T("Блокировать соединения Claude Desktop/CLI в брандмауэре, если соединение небезопасно или без моста не проверено (приложение не закрывается)"));
    tgGuard.Checked=settings.GuardClaude;tgGuard.CheckedChanged+=async(_,__)=>await OnGuardToggledAsync();
    tgGeo.Icon=IconKind.Globe;tgGeo.ShowIconTile=false;tgGeo.Text=L.En?"Block Claude on a bad location":"Блокировать Claude при плохой локации";tgGeo.Subtitle="";tgGeo.Font=Theme.FontBody();tgGeo.Divider=false;tgGeo.Bounds=new Rectangle(0,154,cw,32);b.Controls.Add(tgGeo);
    settingsTip.SetToolTip(tgGeo,GeoTip);
@@ -124,7 +124,7 @@ namespace AntigravityGeminiDns {
    if(!string.IsNullOrWhiteSpace(lastInstruction))lastInstruction=Recovery.BuildInstruction(ReadRecoveryJournal())??lastInstruction;
    SuspendLayout();
    try{
-    SwapTexts(this,en);settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));settingsTip.SetToolTip(tgGuard,L.T("Блокировать соединения Claude Desktop/CLI в брандмауэре без моста (приложение не закрывается)"));settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));settingsTip.SetToolTip(tgGeo,GeoTip);tgGeo.Text=L.En?"Block Claude on a bad location":"Блокировать Claude при плохой локации";RefreshLocationRow();profileCaption.Text=L.En?"DNS profile":"DNS-профиль";scopeCaption.Text=ScopeNote;scopeSel.AccessibleDescription=ScopeNote;
+    SwapTexts(this,en);settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));settingsTip.SetToolTip(tgGuard,L.T("Блокировать соединения Claude Desktop/CLI в брандмауэре, если соединение небезопасно или без моста не проверено (приложение не закрывается)"));settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));settingsTip.SetToolTip(tgGeo,GeoTip);tgGeo.Text=L.En?"Block Claude on a bad location":"Блокировать Claude при плохой локации";RefreshLocationRow();profileCaption.Text=L.En?"DNS profile":"DNS-профиль";scopeCaption.Text=ScopeNote;scopeSel.AccessibleDescription=ScopeNote;
     BuildProfiles();int pi=profiles.FindIndex(x=>x.SelectionId==settings.Profile);profileSelect.SetSelectedSilently(pi<0?0:pi);
     scopeSel.Items=ScopeItems();
     nav.AccessibleName=L.T(NavBar.Labels[nav.Selected]);

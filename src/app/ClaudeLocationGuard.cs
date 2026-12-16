@@ -157,6 +157,9 @@ namespace AntigravityGeminiDns {
   public bool LockOwned;   // true only when WE locked Claude for a location reason while the bridge was up
   public DateTime LastLockTryUtc=DateTime.MinValue;
   public bool LastLockFailed;
+  public DateTime LastUnlockTryUtc=DateTime.MinValue;
+  public bool LastUnlockFailed;
+  readonly DateTime createdUtc=DateTime.UtcNow;
   // Firewall rules name exact executables. A Claude binary installed after the lock (new claude-code version, Desktop update)
   // is not covered, so the set that was locked is remembered and compared with what is installed now.
   HashSet<string> lockedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -171,9 +174,13 @@ namespace AntigravityGeminiDns {
   // One UAC prompt per episode; a declined/failed prompt backs off longer so the user is not nagged.
   public bool LockDue(bool firewallLocked){
    if(firewallLocked&&!HasUncoveredClaude())return false;
+   // A check in flight (or the first one right after start) decides: do not lock first and unlock a second later.
+   if(checking||(Verdict==null&&DateTime.UtcNow-createdUtc<TimeSpan.FromSeconds(20)))return false;
    return DateTime.UtcNow-LastLockTryUtc>=(LastLockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromMinutes(3));
   }
-  bool checking,wasActive;DateTime nextUtc=DateTime.MinValue;string lastCode;
+  // Removing the lock needs the same admin step: same backoff, so a flapping network does not nag.
+  public bool UnlockDue()=>!checking&&DateTime.UtcNow-LastUnlockTryUtc>=(LastUnlockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromSeconds(30));
+  bool checking;bool? lastActive;DateTime nextUtc=DateTime.MinValue;string lastCode;
   public ClaudeLocationMonitor(){
    try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged+=OnNet;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=OnNetAvail;}catch{}
   }
@@ -185,24 +192,33 @@ namespace AntigravityGeminiDns {
   public void Invalidate(){nextUtc=DateTime.MinValue;}
   public void Reset(){Verdict=null;nextUtc=DateTime.MinValue;lastCode=null;}
   public bool Safe(bool enabled){var v=Verdict;return !enabled||v==null||v.Safe;}
-  public string Reason(bool bridgeActive,bool recoveryNeeded,bool enabled,bool en){
-   if(!bridgeActive)return en?"DNS bridge is not active":"DNS-мост не активен";
-   if(recoveryNeeded)return en?"bridge needs recovery":"мост требует восстановления";
-   if(!enabled)return "";
-   var v=Verdict;
-   return v!=null&&!v.Safe?v.Reason:"";
+  // A fresh check that positively saw an allowed country through Anthropic's own edge.
+  public bool Verified{get{var v=Verdict;return v!=null&&v.Safe&&v.Code=="LOCATION_OK"&&DateTime.UtcNow-v.Utc<TimeSpan.FromMinutes(3);}}
+  // May Claude connect? Through the bridge: yes unless there is evidence against the path. Without the bridge: only when a
+  // fresh check confirms Anthropic sees an allowed location (a working VPN/route is not blocked just because the bridge is off).
+  public bool SafeFor(bool bridgeActive,bool recoveryNeeded,bool enabled){
+   if(bridgeActive&&!recoveryNeeded)return Safe(enabled);
+   return enabled&&Verified;
   }
-  // Returns (verdict, changed) when a probe ran, or null when nothing was due. Anthropic is never contacted while the bridge is down.
+  public string Reason(bool bridgeActive,bool recoveryNeeded,bool enabled,bool en){
+   var v=Verdict;
+   if(enabled&&v!=null&&!v.Safe)return v.Reason;
+   if(bridgeActive&&!recoveryNeeded)return "";
+   if(recoveryNeeded&&bridgeActive)return en?"bridge needs recovery":"мост требует восстановления";
+   if(!enabled)return en?"DNS bridge is not active (turn on Location Guard to allow a verified connection without it)":"DNS-мост не активен (включите защиту местоположения, чтобы разрешить проверенное соединение без него)";
+   return en?"DNS bridge is not active and the connection is not verified yet":"DNS-мост не активен, а соединение ещё не проверено";
+  }
+  // Returns (verdict, changed) when a probe ran, or null when nothing was due. Runs with or without the bridge: a bridge
+  // change is a new path, so the old verdict is dropped and the path is checked at once.
   public async Task<(LocationVerdict Verdict,bool Changed)?> TickAsync(bool bridgeActive,IEnumerable<string> blocked,bool force,CancellationToken ct){
    if(checking)return null;
-   if(!bridgeActive){wasActive=false;return null;}
-   if(!wasActive){wasActive=true;force=true;}
+   if(lastActive!=bridgeActive){lastActive=bridgeActive;Verdict=null;lastCode=null;force=true;}
    if(!force&&DateTime.UtcNow<nextUtc)return null;
    checking=true;
    try{
     var env=await Task.Run(()=>EnvironmentInspector.Inspect(true,false,null)).ConfigureAwait(true);
     var v=await ClaudeLocationGuard.CheckAsync(blocked,env.VpnOrProxyActive,env.VpnSource,ct).ConfigureAwait(true);
-    Verdict=v;nextUtc=DateTime.UtcNow+(v.Safe?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(20));
+    Verdict=v;nextUtc=DateTime.UtcNow+(v.Safe&&(bridgeActive||v.Code=="LOCATION_OK")?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(20));
     bool changed=lastCode!=v.Code;lastCode=v.Code;
     return (v,changed);
    }finally{checking=false;}

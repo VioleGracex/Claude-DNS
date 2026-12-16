@@ -178,30 +178,33 @@ namespace AntigravityGeminiDns {
   }
   System.Windows.Forms.Timer guardTimer;
   DateTime lastGuardNotifyUtc=DateTime.MinValue;
-  bool IsBridgeSafeForClaude=>isActive&&!recoveryNeeded&&LocationSafeForClaude;
+  // Claude may connect: through a healthy bridge (unless the location is bad), or without it when a fresh check confirms Anthropic sees an allowed location.
+  bool IsBridgeSafeForClaude=>locationMon.SafeFor(isActive,recoveryNeeded,settings.GuardLocation);
   // ── Location guard: Anthropic's own edge must see an allowed country before Claude may run ──
   readonly ClaudeLocationMonitor locationMon=new ClaudeLocationMonitor{LockOwned=GuardCheck.TakeLocationLockMarker()};
   LocationVerdict locationVerdict=>locationMon.Verdict;
-  bool LocationSafeForClaude=>locationMon.Safe(settings.GuardLocation);
   internal string ClaudeBlockReason()=>locationMon.Reason(isActive,recoveryNeeded,settings.GuardLocation,L.En);
   internal async Task CheckClaudeLocationAsync(bool force){
    if(!windowSession.Interactive||!settings.GuardClaude||!settings.GuardLocation||exiting||IsDisposed)return;
    try{
-    var r=await locationMon.TickAsync(isActive&&!recoveryNeeded,settings.BlockedCountries,force,lifeCts.Token);
+    var r=await locationMon.TickAsync(isActive,settings.BlockedCountries,force,lifeCts.Token);
     if(r==null||IsDisposed||exiting)return;
     var v=r.Value.Verdict;
     if(r.Value.Changed){
      Log((L.En?(v.Safe?"Location guard: ":"Location guard: BLOCKED — "):(v.Safe?"Защита местоположения: ":"Защита местоположения: БЛОК — "))+v.Summary+(v.Safe?"":" · "+v.Reason));
      if(!v.Safe)Notify(L.En?"Claude blocked: "+v.Reason:"Claude заблокирован: "+v.Reason);
     }
-    if(!v.Safe){
+    if(!IsBridgeSafeForClaude){
      await LockClaudeFirewallAsync(forLocation:true);
-    }else if(locationMon.LockOwned&&!busy){
-     // Location is good again: drop only our firewall lock; the leak-shield stays while the bridge is active.
+    }else if(killSwitchActive&&!busy&&locationMon.UnlockDue()){
+     // The path is good (bridge, or a verified connection without it): remove the lock. With the bridge the leak-shield stays;
+     // without it the leak-shield would block Claude's direct route, so both go.
+     locationMon.LastUnlockTryUtc=DateTime.UtcNow;
      try{
-      var res=await Program.Elevate("killswitch-on",cancellationToken:lifeCts.Token);
-      if(!IsDisposed&&res.Code==0){locationMon.LockOwned=false;killSwitchActive=false;Log(L.En?"Location guard: Claude's firewall lock removed.":"Защита местоположения: блок брандмауэра для Claude снят.");}
-     }catch{}
+      var res=await Program.Elevate(isActive?"killswitch-on":"killswitch-off",cancellationToken:lifeCts.Token);
+      locationMon.LastUnlockFailed=res.Code!=0;
+      if(!IsDisposed&&res.Code==0){locationMon.LockOwned=false;killSwitchActive=false;Log(L.En?"Claude guard: connection verified — Claude's firewall lock removed.":"Защита Claude: соединение проверено — блок брандмауэра для Claude снят.");RefreshExitLagHome();}
+     }catch{locationMon.LastUnlockFailed=true;}
     }
     RefreshLocationRow();
    }catch(OperationCanceledException){}

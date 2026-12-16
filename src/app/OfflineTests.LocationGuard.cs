@@ -32,7 +32,15 @@ namespace AntigravityGeminiDns {
    // Background guard (AI DNS closed): decision from facts, status parsing.
    var bad=ClaudeLocationGuard.Evaluate(new[]{T("95.24.1.1","RU")},direct,false,"",blocked,t0);
    Check(GuardCheck.Decide(false,false,bad)==null,"guard-check: guard off changes nothing");
-   Check(GuardCheck.Decide(true,false,null)=="bridge not active","guard-check: bridge down locks");
+   Check(GuardCheck.Decide(true,false,null)!=null,"guard-check: bridge down and unverified locks");
+   var good=E(T("45.1.1.1","DE"));
+   Check(good.Code=="LOCATION_OK"&&GuardCheck.Decide(true,false,good)==null,"guard-check: bridge down but verified good connection is not blocked");
+   Check(GuardCheck.Decide(true,false,E(Fail(),Fail()))!=null,"guard-check: bridge down and unconfirmed locks");
+   Check(GuardCheck.Decide(true,false,bad)!=null,"guard-check: bridge down and bad location locks");
+   var mon2=new ClaudeLocationMonitor();
+   Check(!mon2.SafeFor(false,false,true)&&mon2.SafeFor(true,false,true)&&!mon2.SafeFor(false,false,false),"location monitor: without bridge only a verified connection is safe");
+   Check(!mon2.LockDue(false),"location monitor: no lock before the first check decides");
+   mon2.Dispose();
    Check(GuardCheck.Decide(true,true,null)==null,"guard-check: no verdict is not evidence");
    Check(GuardCheck.Decide(true,true,bad)!=null,"guard-check: bad location locks");
    Check(GuardCheck.Decide(true,true,E(T("45.1.1.1","DE")))==null,"guard-check: good location stays open");

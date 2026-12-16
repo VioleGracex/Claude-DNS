@@ -2146,8 +2146,8 @@ namespace AntigravityGeminiDns {
 
   static string ShortSha(string sha) => string.IsNullOrWhiteSpace(sha) ? "—" : (sha.Length > 16 ? sha.Substring(0, 8) + "…" + sha.Substring(sha.Length - 8) : sha);
 
-  bool ClaudeSafe => statusKnown && bridgeActive && locationMon.Safe(settings.GuardLocation);
-  string ClaudeBlockReason() => !statusKnown ? "bridge state not read yet" : locationMon.Reason(bridgeActive, false, settings.GuardLocation, true);
+  bool ClaudeSafe => statusKnown && locationMon.SafeFor(bridgeActive, false, settings.GuardLocation);
+  string ClaudeBlockReason() => !statusKnown ? "bridge state not read yet" : locationMon.Reason(bridgeActive, false, settings.GuardLocation, L.En);
 
   void StartGuardTimer() {
    if (guardTimer != null) return;
@@ -2160,24 +2160,29 @@ namespace AntigravityGeminiDns {
    if (guardTicking || exiting || IsDisposed || !settings.GuardClaude || !statusKnown) return;
    guardTicking = true;
    try {
-    if (bridgeActive && settings.GuardLocation && !busy) {
-     var r = await locationMon.TickAsync(true, settings.BlockedCountries, force, lifeCts.Token);
-     if (r != null && !IsDisposed) {
+    // The location is checked with or without the bridge: a working connection from an allowed location is not blocked just
+    // because the bridge is off (without the bridge it must be positively verified).
+    if (settings.GuardLocation && !busy) {
+     var r = await locationMon.TickAsync(bridgeActive, settings.BlockedCountries, force, lifeCts.Token);
+     if (r != null && !IsDisposed && r.Value.Changed) {
       var v = r.Value.Verdict;
-      if (r.Value.Changed) {
-       PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));
-       PushState(v.Safe ? null : "Claude's connection will be blocked: " + v.Reason, v.Safe ? "info" : "warn");
-      }
-      if (v.Safe && locationMon.LockOwned && !busy) {
-       // Location good again: drop only our lock; the leak-shield stays while the bridge is active.
-       var res = await Program.Elevate("killswitch-on", cancellationToken: lifeCts.Token);
-       if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", L.En ? "Location guard: Claude's firewall lock removed" : "Защита местоположения: блок брандмауэра для Claude снят"); PushState(); }
-      }
+      PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));
+      PushState(v.Safe ? null : "Claude's connection will be blocked: " + v.Reason, v.Safe ? "info" : "warn");
      }
-    } else if (!bridgeActive) {
-     await locationMon.TickAsync(false, settings.BlockedCountries, false, lifeCts.Token);
     }
     if (!ClaudeSafe) await LockClaudeFirewallAsync(bridgeActive);
+    else if (killSwitchActive && !busy && !guardLocking && locationMon.UnlockDue()) {
+     // Path verified good: remove the lock. With the bridge the leak-shield stays; without it the leak-shield would block
+     // Claude's direct route, so both go.
+     locationMon.LastUnlockTryUtc = DateTime.UtcNow;
+     guardPending = "remove"; PushState();
+     try {
+      var res = await Program.Elevate(bridgeActive ? "killswitch-on" : "killswitch-off", cancellationToken: lifeCts.Token);
+      locationMon.LastUnlockFailed = res.Code != 0;
+      if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", L.En ? "Claude guard: connection verified — Claude's firewall lock removed" : "Защита Claude: соединение проверено — блок брандмауэра для Claude снят"); }
+     } catch (OperationCanceledException) { throw; } catch { locationMon.LastUnlockFailed = true; }
+     finally { guardPending = null; if (!IsDisposed && !exiting) PushState(); }
+    }
    } catch (OperationCanceledException) {
    } catch (Exception ex) {
     PushLog("WARN", "Claude guard: " + ex.Message);

@@ -227,7 +227,7 @@ namespace AntigravityGeminiDns {
    {"Нажмите «Проверить конфликт», чтобы посмотреть или исправить.","Click \"Check conflict\" to see what is blocking it and fix it."},
    {"Claude закрыт — DNS-мост не активен","Claude closed — DNS bridge is not active"},
    {"Защита Claude (Kill-Switch)","Claude Guard (Kill-Switch)"},
-   {"Блокировать соединения Claude Desktop/CLI в брандмауэре без моста (приложение не закрывается)","Block Claude Desktop/CLI connections in Firewall when bridge is down (the app stays open)"},
+   {"Блокировать соединения Claude Desktop/CLI в брандмауэре, если соединение небезопасно или без моста не проверено (приложение не закрывается)","Block Claude Desktop/CLI connections in Firewall when the connection is unsafe, or unverified without the bridge (the app stays open)"},
    {"Должен остаться хотя бы один сервис","At least one service stays selected"},
    {"Все домены Google: Gemini, NotebookLM, AI Studio, поиск, почта и остальные сервисы.","Every Google domain: Gemini, NotebookLM, AI Studio, search, mail and the other services."},
 
