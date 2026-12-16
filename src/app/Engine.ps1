@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
- [ValidateSet('status','diagnose','prepare','enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off')][string]$Action='status',
+ [ValidateSet('status','diagnose','prepare','enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off','killswitch-lock')][string]$Action='status',
  [ValidateSet('status','enable','disable')][string]$Autostart,
  [ValidateSet('Registry','Task')][string]$AutostartMethod='Registry',
  [switch]$TrustProxy,[switch]$Plain,[switch]$LibraryOnly,[switch]$Repair,
@@ -1412,6 +1412,23 @@ function Discover-AdminClaudeExecutables([string[]]$HintPaths=@()) {
    }
   }
  }catch{}
+ # Every installed Claude binary of every user profile, running or not: Squirrel Desktop, bundled claude-code (all versions),
+ # the CLI installs. A binary that is not running at lock time must still be blocked when it starts later.
+ try{
+  $profileRoots=@([Environment]::GetFolderPath('LocalApplicationData'))
+  $usersDir=Join-Path $env:SystemDrive 'Users'
+  if(Test-Path -LiteralPath $usersDir){foreach($u in @(Get-ChildItem -LiteralPath $usersDir -Directory -ErrorAction SilentlyContinue)){$profileRoots+=(Join-Path $u.FullName 'AppData\Local')}}
+  foreach($la in @($profileRoots | Select-Object -Unique)){
+   if(!(Test-Path -LiteralPath $la)){continue}
+   $uhome=Split-Path (Split-Path $la -Parent) -Parent
+   $cands=@((Join-Path $la 'AnthropicClaude\claude.exe'),(Join-Path $la 'Programs\claude-desktop\Claude.exe'),(Join-Path $la 'Programs\Claude\Claude.exe'),(Join-Path $la 'Programs\claude\claude.exe'),(Join-Path $uhome '.local\bin\claude.exe'),(Join-Path $uhome 'AppData\Roaming\npm\claude.exe'))
+   foreach($c in $cands){if(Test-Path -LiteralPath $c){[void]$set.Add([IO.Path]::GetFullPath($c))}}
+   foreach($root in @((Join-Path $la 'AnthropicClaude'),(Join-Path $la 'Claude-Data'))){
+    if(!(Test-Path -LiteralPath $root)){continue}
+    foreach($f in @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'claude.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 200)){[void]$set.Add($f.FullName)}
+   }
+  }
+ }catch{}
  # Running Claude processes (catches MSIX, Squirrel, and bundled claude-code CLI)
  try{
   foreach($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object {$_.ProcessName -like '*claude*' -and $_.ProcessName -ne 'ClaudeDns'})){
@@ -2392,16 +2409,16 @@ function Invoke-Engine {
    'disable'{return (Set-Autostart -Enable $false)}
   }
  }
- if(@($script:Targets).Count -lt 1 -and $Action -notin @('restore','rollback-conflicts','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off')){throw 'ENGINE_TARGETS_MISSING: profiles.json not found next to Engine.ps1 and no -Targets given'}
- if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off') -and !(Test-Admin)){throw 'ADMIN_REQUIRED: approve Windows UAC for this operation'}
+ if(@($script:Targets).Count -lt 1 -and $Action -notin @('restore','rollback-conflicts','lease-release','lease-recover','lease-status','killswitch-on','killswitch-off','killswitch-lock')){throw 'ENGINE_TARGETS_MISSING: profiles.json not found next to Engine.ps1 and no -Targets given'}
+ if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off','killswitch-lock') -and !(Test-Admin)){throw 'ADMIN_REQUIRED: approve Windows UAC for this operation'}
  $lock=$null
  try {
-  if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off')){
+  if($Action -in @('enable','restore','resolve-conflicts','rollback-conflicts','lease-acquire','lease-release','lease-recover','killswitch-on','killswitch-off','killswitch-lock')){
    Initialize-StateDirectory;$lock=Open-OperationLock
    # The program that asked for this elevation stopped waiting at NotAfterMs (a UAC prompt approved too late): change nothing.
    if($script:NotAfterMs -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt $script:NotAfterMs){throw 'ELEVATION_EXPIRED: approved after the requesting program stopped waiting; nothing was changed'}
   }
-  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
+  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[void](Remove-ClaudeKillSwitchRules);[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-lock'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch locked';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
  }finally{if($lock){$lock.Dispose()}}
 }
 if($ReadOnlySession) {

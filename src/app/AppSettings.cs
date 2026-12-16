@@ -46,6 +46,8 @@ namespace AntigravityGeminiDns {
   public bool AutoFailover;   // off by default: a confirmed provider failure is offered, never switched by itself
   public bool AutoCheckUpdates=false;
   public bool GuardClaude=true;   // close Claude Desktop & CLI and enforce Firewall kill-switch when bridge is down
+  public bool GuardLocation=true;   // also require Anthropic's edge to see an allowed country before Claude may run (fail-closed)
+  public List<string> BlockedCountries=new List<string>(ClaudeLocationGuard.DefaultBlockedCountries);   // ISO-3166 alpha-2 codes
   public string LastUpdateCheckUtc="",LastUpdateLatestVersion="",LastUpdateReleaseUrl="";
   public string PatchAntigravityPath="",PatchIdePath="",PatchCliPath="",PatchClaudeCliPath="",PatchClaudeDesktopPath="";
   public sealed class CustomAppEntry{public string Id="",Name="",ExePath="";public bool Enabled=true;}
@@ -114,7 +116,7 @@ namespace AntigravityGeminiDns {
    LastAddrSource="";LastAddrTime="";LastAddrServers="";LastAddrTemplate="";
    SavedAddrs=new List<SavedAddr>();Pool=new List<PoolEntry>();
    SettingsVersion=SettingsRecovery.CurrentVersion;ProfileIdentityVersion=1;
-   AutoFailover=false;AutoCheckUpdates=false;GuardClaude=true;
+   AutoFailover=false;AutoCheckUpdates=false;GuardClaude=true;GuardLocation=true;BlockedCountries=new List<string>(ClaudeLocationGuard.DefaultBlockedCountries);
    LastUpdateCheckUtc="";LastUpdateLatestVersion="";LastUpdateReleaseUrl="";
    PatchAntigravityPath="";PatchIdePath="";PatchCliPath="";PatchClaudeCliPath="";PatchClaudeDesktopPath="";
    if(!preserveActiveBridgeScope){

@@ -257,9 +257,12 @@ namespace AntigravityGeminiDns {
      :(L.En?"Connect the bridge or toggle an app switch to route its DNS.":"Подключите мост или включите переключатель нужного приложения.");
    }
    if(elKillSwitchBtn!=null){
+    // Shows the real firewall state, never just the setting: "armed" means guard is on but no rule exists yet.
     bool ruleOn=killSwitchActive||settings.GuardClaude;
-    elKillSwitchBtn.Text=ruleOn
+    elKillSwitchBtn.Text=killSwitchActive
      ?(L.En?"Anthropic Block: ON (Remove)":"Блок Anthropic: ВКЛ (Убрать)")
+     :settings.GuardClaude
+     ?(IsBridgeSafeForClaude?(L.En?"Anthropic Block: armed (Remove)":"Блок Anthropic: готов (Убрать)"):(L.En?"Anthropic Block: NO RULE (Remove)":"Блок Anthropic: НЕТ ПРАВИЛА (Убрать)"))
      :(L.En?"Anthropic Block: OFF (Add)":"Блок Anthropic: ВЫКЛ (Добавить)");
     elKillSwitchBtn.SetFill(ruleOn?Theme.AmberSolid:Theme.Raised);
     elKillSwitchBtn.ForeColor=ruleOn?Theme.ActionOn:Theme.Text;

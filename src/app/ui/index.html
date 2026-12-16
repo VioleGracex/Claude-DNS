@@ -1694,9 +1694,22 @@
             <div class="shield-row">
               <div>
                 <div style="font-size:13px;font-weight:600">Anthropic Geo-Block Kill-Switch Rule</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Add or remove the Windows Firewall rule blocking direct Anthropic connections when bridge is down.</div>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Closes Claude and blocks it in Windows Firewall whenever the bridge is down or the location is unsafe. The firewall rule stays in place while AI DNS is closed.</div>
+                <div id="guardFwState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
               </div>
               <button id="settingsGuardBtn" class="btn btn-sm btn-danger-ghost" onclick="send('guard:toggle')">Toggle Rule</button>
+            </div>
+            <div class="shield-row">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:13px;font-weight:600">Location Guard (what Anthropic sees)</div>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Asks Anthropic's own edge which IP and country it sees through the bridge. Blocked country, local IP, Tor, split paths, real IP leaking, API 403 or no answer → Claude is blocked.</div>
+                <div id="guardLocState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
+                <div style="display:flex;gap:6px;margin-top:6px">
+                  <input id="guardCountries" type="text" spellcheck="false" class="num-input" style="flex:1;min-width:0;font-size:12px" placeholder="RU, BY, CN, IR …" />
+                  <button class="btn btn-sm" onclick="send('guard:countries',{value:$('guardCountries').value})">Save</button>
+                </div>
+              </div>
+              <button id="tgGuardLocation" class="toggle-track off" onclick="send('guard:location')"><span class="toggle-thumb"></span></button>
             </div>
             <div class="shield-row">
               <div>
@@ -2110,7 +2123,26 @@
       $('kpiCov').textContent = activeProf.coverageRatio || '—';
     }
 
-    $('settingsGuardBtn').textContent = state.guardActive ? 'Remove Block Rule' : 'Add Block Rule';
+    $('settingsGuardBtn').textContent = state.guardEnabled ? 'Remove Block Rule' : 'Add Block Rule';
+    {
+      const fw = $('guardFwState');
+      if (fw) {
+        fw.textContent = !state.guardEnabled ? 'Guard off — Claude is not protected'
+          : state.guardActive ? 'Firewall: Claude blocked ✓'
+          : state.claudeSafe ? 'Firewall: open (bridge + location verified ✓)'
+          : 'Firewall rule MISSING — Claude is closed while AI DNS runs; approve the admin prompt to lock it';
+        fw.style.color = !state.guardEnabled ? 'var(--text-muted)' : (state.guardActive || state.claudeSafe) ? '#22C55E' : '#EF4444';
+      }
+      const loc = $('guardLocState');
+      if (loc) {
+        loc.textContent = !state.guardLocation ? 'Location guard off'
+          : state.location ? (state.location.safe ? '✓ ' : '✕ ') + state.location.summary + (state.location.safe ? '' : ' — ' + state.location.reason)
+          : state.bridgeActive ? 'Checking what Anthropic sees…' : 'Waiting for the bridge (Anthropic is not contacted without it)';
+        loc.style.color = !state.guardLocation || !state.location ? 'var(--text-muted)' : state.location.safe ? '#22C55E' : '#EF4444';
+      }
+      const tgl = $('tgGuardLocation'); if (tgl) tgl.classList.toggle('off', !state.guardLocation);
+      const ci = $('guardCountries'); if (ci && document.activeElement !== ci) ci.value = state.blockedCountries || '';
+    }
     $('settingsGuardBtn').disabled = state.busy;
     $('settingsProxyBtn').textContent = state.env.proxyBypassedForAi ? 'Restore Proxy' : 'Bypass Proxy for AI';
     $('tgCloseTray').classList.toggle('off', !state.settings.closeToTray);

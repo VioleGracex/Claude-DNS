@@ -38,7 +38,7 @@ namespace AntigravityGeminiDns {
   readonly PillButton bridge=new PillButton(),checkDnsBtn=new PillButton(),switchProfileBtn=new PillButton(),diagBtn=new PillButton(),doctorBtn=new PillButton(),copyBtn=new PillButton(),clearBtn=new PillButton(),benchRun=new PillButton();
   // Scope of the bridge on the main page (Antigravity / + Gemini / all of Google) and the language switch in the settings.
   readonly ServicePicker scopeSel=new ServicePicker();readonly Segmented langSel=new Segmented();
-  RoundPanel settingsCardA,settingsCardB;bool scopeUpdating;readonly PathLabel prevCopy=new PathLabel();readonly PillButton prevDelete=new PillButton();readonly LinkRow browserRow=new LinkRow(),langRow=new LinkRow(),resetSettingsRow=new LinkRow();
+  RoundPanel settingsCardA,settingsCardB;bool scopeUpdating;readonly PathLabel prevCopy=new PathLabel();readonly PillButton prevDelete=new PillButton();readonly LinkRow browserRow=new LinkRow(),langRow=new LinkRow(),resetSettingsRow=new LinkRow(),geoRow=new LinkRow();
   readonly PillSelect profileSelect=new PillSelect();
   // Ping of the working bridge (shown in the profile field): measured in the background, read-only; never while an operation runs.
   SpeedResult speed;bool speedRunning;string speedKey;
@@ -53,7 +53,7 @@ namespace AntigravityGeminiDns {
   // "Подробнее": one in-window panel for provider notes, the last operation's text/action and the manual recovery steps (instead of tooltips).
   RoundPanel detailsPanel,detailsBody;TextBox detailsBox;DarkVScrollBar detailsScroll;Label detailsTitle;readonly PillButton detailsClose=new PillButton(),detailsCopy=new PillButton(),detailsResolve=new PillButton();
   LinkLabel detailsLink;string lastCode="",lastInstruction;bool checksPassed,recoveryNeeded,altHostsActive,hasConflictBackup;bool evidenceUncertain;long evidenceSerial;DateTime networkEvidenceUtc;
-  readonly ToggleRow tgFailover=new ToggleRow(),tgAutoUpdate=new ToggleRow(),tgGuard=new ToggleRow();   // «Настройки» / «Программа»
+  readonly ToggleRow tgFailover=new ToggleRow(),tgAutoUpdate=new ToggleRow(),tgGuard=new ToggleRow(),tgGeo=new ToggleRow();   // «Настройки» / «Программа»
   bool killSwitchActive,guardUpdating;
   readonly ToggleRow tgAutostart=new ToggleRow(),tgCloseTray=new ToggleRow(),tgQuiet=new ToggleRow(),tgNotify=new ToggleRow(),tgElevated=new ToggleRow();
   HealthOptions healthOptions;

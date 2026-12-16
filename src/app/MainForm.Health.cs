@@ -16,7 +16,7 @@ namespace AntigravityGeminiDns {
    healthTimer=new System.Windows.Forms.Timer{Interval=5000};healthTimer.Tick+=async(_,__)=>await HealthTick();healthTimer.Start();
    if(windowSession.Interactive){
     guardTimer=new System.Windows.Forms.Timer{Interval=1500};
-    guardTimer.Tick+=(_,__)=>EnforceClaudeGuard();
+    guardTimer.Tick+=(_,__)=>{EnforceClaudeGuard();_=CheckClaudeLocationAsync(false);};
     guardTimer.Start();
    }
    seenNetwork=NetworkRevisionForEvidence();
@@ -30,6 +30,7 @@ namespace AntigravityGeminiDns {
    try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged-=OnNetworkChanged;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=OnNetworkAvailabilityChanged;Microsoft.Win32.SystemEvents.PowerModeChanged-=OnPowerChanged;}catch{}
    try{healthTimer?.Stop();healthTimer?.Dispose();healthCts?.Cancel();healthCts?.Dispose();}catch(ObjectDisposedException){}
    try{guardTimer?.Stop();guardTimer?.Dispose();}catch(ObjectDisposedException){}
+   try{locationMon.Dispose();}catch{}
    healthTimer=null;healthCts=null;guardTimer=null;
   }
   internal void InvalidateNetworkEvidence(){
@@ -40,6 +41,7 @@ namespace AntigravityGeminiDns {
   }
   void NetworkEvidenceChanged(HealthTrigger trigger){
    Interlocked.Increment(ref evidenceSerial);
+   locationMon.Invalidate();   // fail-closed: a new path may carry a new location
    try{if(IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>{if(IsDisposed)return;InvalidateNetworkEvidence();healthSched?.Trigger(trigger);}));}catch(InvalidOperationException){}
   }
   void OnNetworkChanged(object s,EventArgs e)=>NetworkMaybeChanged();
@@ -176,19 +178,69 @@ namespace AntigravityGeminiDns {
   }
   System.Windows.Forms.Timer guardTimer;
   DateTime lastGuardNotifyUtc=DateTime.MinValue;
-  bool IsBridgeSafeForClaude=>isActive&&!recoveryNeeded;
+  bool IsBridgeSafeForClaude=>isActive&&!recoveryNeeded&&LocationSafeForClaude;
+  // ── Location guard: Anthropic's own edge must see an allowed country before Claude may run ──
+  readonly ClaudeLocationMonitor locationMon=new ClaudeLocationMonitor();
+  LocationVerdict locationVerdict=>locationMon.Verdict;
+  bool LocationSafeForClaude=>locationMon.Safe(settings.GuardLocation);
+  internal string ClaudeBlockReason()=>locationMon.Reason(isActive,recoveryNeeded,settings.GuardLocation,L.En);
+  internal async Task CheckClaudeLocationAsync(bool force){
+   if(!windowSession.Interactive||!settings.GuardClaude||!settings.GuardLocation||exiting||IsDisposed)return;
+   try{
+    var r=await locationMon.TickAsync(isActive&&!recoveryNeeded,settings.BlockedCountries,force,lifeCts.Token);
+    if(r==null||IsDisposed||exiting)return;
+    var v=r.Value.Verdict;
+    if(r.Value.Changed){
+     Log((v.Safe?"Защита местоположения: ":"Защита местоположения: БЛОК — ")+v.Summary+(v.Safe?"":" · "+v.Reason));
+     if(!v.Safe)Notify(L.En?"Claude blocked: "+v.Reason:"Claude заблокирован: "+v.Reason);
+    }
+    if(!v.Safe){
+     EnforceClaudeGuard(forceClose:true);
+     await LockClaudeFirewallAsync(forLocation:true);
+    }else if(locationMon.LockOwned&&!busy){
+     // Location is good again: drop only our firewall lock; the leak-shield stays while the bridge is active.
+     try{
+      var res=await Program.Elevate("killswitch-on",cancellationToken:lifeCts.Token);
+      if(!IsDisposed&&res.Code==0){locationMon.LockOwned=false;killSwitchActive=false;Log("Защита местоположения: блок брандмауэра для Claude снят.");}
+     }catch{}
+    }
+    RefreshLocationRow();
+   }catch(OperationCanceledException){}
+   catch(Exception e){Log("Проверка местоположения не удалась: "+e.Message);}
+  }
+  // The firewall lock is what keeps Claude off the internet while this program is closed, so it is installed whenever
+  // Claude is unsafe — not only when the user flips the toggle or a restore succeeds.
+  bool locking;
+  async Task LockClaudeFirewallAsync(bool forLocation){
+   if(locking||busy||!known||exiting||IsDisposed||!settings.GuardClaude)return;
+   if(!locationMon.LockDue(killSwitchActive))return;
+   locking=true;locationMon.LastLockTryUtc=DateTime.UtcNow;
+   try{
+    var res=await Program.Elevate("killswitch-lock",cancellationToken:lifeCts.Token);
+    locationMon.LastLockFailed=res.Code!=0;
+    if(!IsDisposed&&res.Code==0){
+     killSwitchActive=true;locationMon.MarkLocked();
+     if(forLocation&&isActive)locationMon.LockOwned=true;
+     Log("Защита Claude: Claude заблокирован в брандмауэре ("+ClaudeBlockReason()+").");RefreshExitLagHome();
+    }else if(!IsDisposed)Log("Защита Claude: блок брандмауэра не установлен (код "+res.Code+"). Claude закрывается, пока программа запущена.");
+   }catch{locationMon.LastLockFailed=true;}
+   finally{locking=false;}
+  }
   internal void EnforceClaudeGuard(bool forceClose=false){
    if(!windowSession.Interactive||!settings.GuardClaude||exiting||IsDisposed)return;
    if(!forceClose&&IsBridgeSafeForClaude)return;
+   if(!IsBridgeSafeForClaude)_=LockClaudeFirewallAsync(forLocation:isActive);
    try{
     var closed=ClaudeGuard.CloseRunningClaude();
     if(closed.Length>0){
      string names=string.Join(", ",closed);
-     Log("Защита Claude: закрыто ("+names+") — мост не активен.");
+     string why=ClaudeBlockReason();
+     Log("Защита Claude: закрыто ("+names+") — "+(string.IsNullOrEmpty(why)?"мост не активен":why)+".");
      var now=DateTime.UtcNow;
      if(now-lastGuardNotifyUtc>TimeSpan.FromSeconds(10)){
       lastGuardNotifyUtc=now;
-      Notify(L.T("Claude закрыт — DNS-мост не активен"));
+      string why2=ClaudeBlockReason();
+      Notify(string.IsNullOrEmpty(why2)||!isActive?L.T("Claude закрыт — DNS-мост не активен"):(L.En?"Claude closed — ":"Claude закрыт — ")+why2);
      }
     }
    }catch{}

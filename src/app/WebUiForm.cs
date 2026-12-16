@@ -54,6 +54,12 @@ namespace AntigravityGeminiDns {
   string lastLiveSignature = "";
   bool liveTickInFlight;
   System.Windows.Forms.Timer liveTimer;
+  // Claude guard: closes Claude and installs the firewall lock whenever the bridge or the location is not safe.
+  // Runs even while the window is hidden in the tray — the guard must never depend on the UI being visible.
+  System.Windows.Forms.Timer guardTimer;
+  readonly ClaudeLocationMonitor locationMon = new ClaudeLocationMonitor();
+  bool killSwitchActive, statusKnown, guardLocking, guardTicking;
+  DateTime lastGuardToastUtc = DateTime.MinValue;
   // last patcher dry-run / apply / restore report, shown inline in the Route page
   // v1.8: Telegram proxy supervisor, routed namespaces (for Site Doctor + hosts conflicts), last site check
   TgProxyManager tg;
@@ -173,6 +179,7 @@ namespace AntigravityGeminiDns {
    }
    try { showWait?.Unregister(null); } catch { }
    try { liveTimer?.Stop(); liveTimer?.Dispose(); liveTimer = null; } catch { }
+   try { guardTimer?.Stop(); guardTimer?.Dispose(); guardTimer = null; locationMon.Dispose(); } catch { }
    try { tg?.Dispose(); tg = null; } catch { }
    try { lifeCts.Cancel(); } catch { }
    if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
@@ -502,6 +509,7 @@ namespace AntigravityGeminiDns {
    try { await Task.Run(RefreshZapretNow); PushLog("INFO", $"zapret {Zapret.Version} bundled ({Zapret.StrategyNames().Count} strategies) · service {zapretStatus.State}" + (string.IsNullOrEmpty(zapretStatus.Foreign) ? "" : $" · another zapret is running: {zapretStatus.Foreign}")); } catch { }
     await RefreshAllBackendStateAsync();
     StartLiveTimer();
+    StartGuardTimer();
    } catch (Exception ex) {
     UiDiag.Paint("WebUiForm.Init", ex);
     MessageBox.Show(this, "WebView2 failed to initialize: " + ex.Message, AppIdentity.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -550,6 +558,8 @@ namespace AntigravityGeminiDns {
    try {
     using var doc = JsonDocument.Parse(json);
     var root = doc.RootElement;
+    killSwitchActive = root.TryGetProperty("KillSwitchActive", out var ksa) && ksa.ValueKind == JsonValueKind.True;
+    statusKnown = true;
     if (root.TryGetProperty("Active", out var a) && a.ValueKind == JsonValueKind.True) bridgeActive = true;
     else if (root.TryGetProperty("State", out var st) && (st.GetString() ?? "").IndexOf("Active", StringComparison.OrdinalIgnoreCase) >= 0) bridgeActive = true;
     else bridgeActive = false;
@@ -847,7 +857,13 @@ namespace AntigravityGeminiDns {
     benchDone,
     benchTotal,
     activeProxyIp,
-    guardActive = settings.GuardClaude,
+    guardActive = killSwitchActive,              // the real Windows Firewall state, never the setting
+    guardEnabled = settings.GuardClaude,
+    guardLocation = settings.GuardLocation,
+    blockedCountries = string.Join(", ", ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x => x)),
+    claudeSafe = ClaudeSafe,
+    claudeBlockReason = ClaudeSafe ? "" : ClaudeBlockReason(),
+    location = locationMon.Verdict == null ? null : new { safe = locationMon.Verdict.Safe, summary = locationMon.Verdict.Summary, reason = locationMon.Verdict.Reason, code = locationMon.Verdict.Code },
     env = new {
      vpnOrProxyActive = env.VpnOrProxyActive,
      hasOverlap = env.HasOverlap,
@@ -1577,6 +1593,24 @@ namespace AntigravityGeminiDns {
      case "guard:toggle":
       await ToggleGuardAsync();
       break;
+     case "guard:location":
+      settings.GuardLocation = !settings.GuardLocation;
+      settings.Save();
+      locationMon.Invalidate();
+      PushLog("INFO", "Location guard " + (settings.GuardLocation ? "on" : "off"));
+      PushState(settings.GuardLocation ? "Location guard is on" : "Location guard is off", "info");
+      _ = GuardTickAsync(true);
+      break;
+     case "guard:countries": {
+      string raw = root.TryGetProperty("value", out var cv) ? cv.GetString() ?? "" : "";
+      var set = ClaudeLocationGuard.NormalizeCountries(new[] { raw });
+      settings.BlockedCountries = set.Count > 0 || raw.Trim().Length > 0 ? set.OrderBy(x => x).ToList() : new List<string>(ClaudeLocationGuard.DefaultBlockedCountries);
+      settings.Save();
+      locationMon.Invalidate();
+      PushState("Blocked countries: " + settings.BlockedCountries.Count, "good");
+      _ = GuardTickAsync(true);
+      break;
+     }
      case "proxy:bypass": {
       bool cur = EnvironmentInspector.IsProxyBypassedForAi();
       var res = EnvironmentInspector.SetProxyBypassForAi(!cur);
@@ -1880,6 +1914,13 @@ namespace AntigravityGeminiDns {
 
   void LaunchApp(string id, string path) {
    try {
+    bool isClaude = id == "claude-desktop" || id == "claude-cli" || (!string.IsNullOrWhiteSpace(path) && ClaudeGuard.IsClaudeProcess(Path.GetFileNameWithoutExtension(path), path));
+    if (isClaude && settings.GuardClaude && !ClaudeSafe) {
+     _ = GuardTickAsync(true);
+     PushLog("WARN", "Claude not started: " + ClaudeBlockReason());
+     PushState("Claude not started: " + ClaudeBlockReason(), "warn");
+     return;
+    }
     if (!string.IsNullOrWhiteSpace(path) && File.Exists(path)) {
      Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
      PushLog("OK", $"Launched {Path.GetFileName(path)}");
@@ -2105,6 +2146,88 @@ namespace AntigravityGeminiDns {
 
   static string ShortSha(string sha) => string.IsNullOrWhiteSpace(sha) ? "—" : (sha.Length > 16 ? sha.Substring(0, 8) + "…" + sha.Substring(sha.Length - 8) : sha);
 
+  bool ClaudeSafe => statusKnown && bridgeActive && locationMon.Safe(settings.GuardLocation);
+  string ClaudeBlockReason() => !statusKnown ? "bridge state not read yet" : locationMon.Reason(bridgeActive, false, settings.GuardLocation, true);
+
+  void StartGuardTimer() {
+   if (guardTimer != null) return;
+   guardTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+   guardTimer.Tick += async (_, __) => await GuardTickAsync(false);
+   guardTimer.Start();
+  }
+
+  async Task GuardTickAsync(bool force) {
+   if (guardTicking || exiting || IsDisposed || !settings.GuardClaude || !statusKnown) return;
+   guardTicking = true;
+   try {
+    if (!ClaudeSafe) CloseClaudeNow();
+    if (bridgeActive && settings.GuardLocation && !busy) {
+     var r = await locationMon.TickAsync(true, settings.BlockedCountries, force, lifeCts.Token);
+     if (r != null && !IsDisposed) {
+      var v = r.Value.Verdict;
+      if (r.Value.Changed) {
+       PushLog(v.Safe ? "OK" : "WARN", "Location guard: " + v.Summary + (v.Safe ? "" : " · " + v.Reason));
+       if (!v.Safe) { ShowTrayWarning("Claude blocked: " + v.Reason); }
+       PushState(v.Safe ? null : "Claude blocked: " + v.Reason, v.Safe ? "info" : "warn");
+      }
+      if (!v.Safe) CloseClaudeNow();
+      else if (locationMon.LockOwned && !busy) {
+       // Location good again: drop only our lock; the leak-shield stays while the bridge is active.
+       var res = await Program.Elevate("killswitch-on", cancellationToken: lifeCts.Token);
+       if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", "Location guard: firewall lock for Claude removed"); PushState(); }
+      }
+     }
+    } else if (!bridgeActive) {
+     await locationMon.TickAsync(false, settings.BlockedCountries, false, lifeCts.Token);
+    }
+    if (!ClaudeSafe) await LockClaudeFirewallAsync(bridgeActive);
+   } catch (OperationCanceledException) {
+   } catch (Exception ex) {
+    PushLog("WARN", "Claude guard: " + ex.Message);
+   } finally { guardTicking = false; }
+  }
+
+  void CloseClaudeNow() {
+   try {
+    var closed = ClaudeGuard.CloseRunningClaude();
+    if (closed.Length == 0) return;
+    string why = ClaudeBlockReason();
+    PushLog("WARN", "Claude guard: closed " + string.Join(", ", closed) + " — " + why);
+    if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) {
+     lastGuardToastUtc = DateTime.UtcNow;
+     ShowTrayWarning("Claude closed — " + why);
+     PushState("Claude closed — " + why, "warn");
+    }
+   } catch { }
+  }
+
+  void ShowTrayWarning(string text) {
+   try { if (tray != null && settings.Notify) tray.ShowBalloonTip(4000, AppIdentity.Name, text, ToolTipIcon.Warning); } catch { }
+  }
+
+  // The firewall lock is what keeps Claude offline while AI DNS is closed, so it is installed whenever Claude is unsafe —
+  // at startup, after a failed enable, after a network change — not only when the user flips the toggle.
+  async Task LockClaudeFirewallAsync(bool forLocation) {
+   if (guardLocking || busy || exiting || IsDisposed || !settings.GuardClaude) return;
+   if (!locationMon.LockDue(killSwitchActive)) return;
+   guardLocking = true; locationMon.LastLockTryUtc = DateTime.UtcNow;
+   try {
+    SyncProgramFlagsFromSettings();
+    var res = await Program.Elevate("killswitch-lock", cancellationToken: lifeCts.Token);
+    FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"killswitch-lock exit={res.Code}\n{res.Output}");
+    locationMon.LastLockFailed = res.Code != 0;
+    if (res.Code == 0) {
+     killSwitchActive = true; locationMon.MarkLocked();
+     if (forLocation && bridgeActive) locationMon.LockOwned = true;
+     PushLog("OK", "Claude guard: Claude blocked in Windows Firewall (" + ClaudeBlockReason() + ")");
+    } else {
+     PushLog("WARN", "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is still closed while AI DNS runs.");
+    }
+    PushState();
+   } catch { locationMon.LastLockFailed = true; }
+   finally { guardLocking = false; }
+  }
+
   async Task ToggleGuardAsync() {
    if (busy) return;
    busy = true;
@@ -2116,6 +2239,8 @@ namespace AntigravityGeminiDns {
     var res = await Program.Elevate(next ? "killswitch-on" : "killswitch-off", cancellationToken: lifeCts.Token);
     FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"{(next ? "killswitch-on" : "killswitch-off")} exit={res.Code}\n{res.Output}");
     if (res.Code == 0) {
+     try { var st = await Task.Run(() => Program.Engine("status", cancellationToken: lifeCts.Token)); ParseBridgeStatus(st.Output); } catch { killSwitchActive = next && !bridgeActive; }
+     if (next) locationMon.MarkLocked();
      PushLog("OK", next ? "Anthropic Firewall Block rule enabled" : "Anthropic Firewall Block rule removed");
      PushState(next ? "Anthropic Block rule ON" : "Anthropic Block rule OFF", "good");
     } else {

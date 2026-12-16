@@ -506,6 +506,11 @@ namespace AntigravityGeminiDns {
      MessageBox.Show(this,L.En?"Executable not found automatically. Click 'Adjust Path' to select it.":"Файл не найден. Нажмите «Указать путь».",Text);
      return;
     }
+    if(settings.GuardClaude&&ClaudeGuard.IsClaudeProcess(Path.GetFileNameWithoutExtension(exe),exe)&&!IsBridgeSafeForClaude){
+     _=CheckClaudeLocationAsync(true);
+     MessageBox.Show(this,(L.En?"Claude was not started: ":"Claude не запущен: ")+ClaudeBlockReason(),Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+     return;
+    }
     Process.Start(new ProcessStartInfo(exe,args){UseShellExecute=true});
    }catch(Exception ex){MessageBox.Show(this,ex.Message,Text);}
   }

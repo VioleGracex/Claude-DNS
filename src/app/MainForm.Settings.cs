@@ -40,6 +40,12 @@ namespace AntigravityGeminiDns {
    tgGuard.Icon=IconKind.Shield;tgGuard.ShowIconTile=false;tgGuard.Text=L.En?"Auto-close Claude without bridge":"Закрывать Claude без моста";tgGuard.Subtitle="";tgGuard.Font=Theme.FontBody();tgGuard.Divider=false;tgGuard.Bounds=new Rectangle(0,122,cw,32);b.Controls.Add(tgGuard);
    settingsTip.SetToolTip(tgGuard,L.T("Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста"));
    tgGuard.Checked=settings.GuardClaude;tgGuard.CheckedChanged+=async(_,__)=>await OnGuardToggledAsync();
+   tgGeo.Icon=IconKind.Globe;tgGeo.ShowIconTile=false;tgGeo.Text=L.En?"Block Claude on a bad location":"Блокировать Claude при плохой локации";tgGeo.Subtitle="";tgGeo.Font=Theme.FontBody();tgGeo.Divider=false;tgGeo.Bounds=new Rectangle(0,154,cw,32);b.Controls.Add(tgGeo);
+   settingsTip.SetToolTip(tgGeo,GeoTip);
+   tgGeo.Checked=settings.GuardLocation;tgGeo.CheckedChanged+=(_,__)=>{if(guardUpdating)return;settings.GuardLocation=tgGeo.Checked;SaveSettings();locationMon.Invalidate();_=CheckClaudeLocationAsync(true);RefreshLocationRow();};
+   geoRow.Icon=IconKind.Shield;geoRow.ShowIconTile=false;geoRow.Font=Theme.FontBody();geoRow.ShowChevron=true;geoRow.Cursor=Cursors.Hand;geoRow.AccessibleRole=AccessibleRole.Link;geoRow.TabStop=true;geoRow.Divider=false;geoRow.Bounds=new Rectangle(0,186,cw,32);b.Controls.Add(geoRow);
+   geoRow.Click+=(_,__)=>EditBlockedCountries();
+   RefreshLocationRow();
    tgAutoUpdate.Icon=IconKind.Download;tgAutoUpdate.ShowIconTile=false;tgAutoUpdate.Text=L.T("Проверять обновления");tgAutoUpdate.Subtitle="";tgAutoUpdate.Font=Theme.FontBody();tgAutoUpdate.Divider=false;tgAutoUpdate.Bounds=new Rectangle(0,154,cw,32);b.Controls.Add(tgAutoUpdate);
    settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));
    tgAutoUpdate.Checked=settings.AutoCheckUpdates;tgAutoUpdate.CheckedChanged+=(_,__)=>{settings.AutoCheckUpdates=tgAutoUpdate.Checked;SaveSettings();};
@@ -82,8 +88,8 @@ namespace AntigravityGeminiDns {
    tgQuiet.Checked=settings.StartHidden;
    tgNotify.Checked=settings.Notify;
    tgFailover.Checked=settings.AutoFailover;
-   guardUpdating=true;try{tgGuard.Checked=settings.GuardClaude;}finally{guardUpdating=false;}
-   Program.KillSwitchEnabled=settings.GuardClaude;
+   guardUpdating=true;try{tgGuard.Checked=settings.GuardClaude;tgGeo.Checked=settings.GuardLocation;}finally{guardUpdating=false;}
+   Program.KillSwitchEnabled=settings.GuardClaude;RefreshLocationRow();
    tgAutoUpdate.Checked=settings.AutoCheckUpdates;
    if(!bridgeActive){
     SetScope(BridgeScope.Core|BridgeScope.Ide|BridgeScope.Cli);
@@ -118,7 +124,7 @@ namespace AntigravityGeminiDns {
    if(!string.IsNullOrWhiteSpace(lastInstruction))lastInstruction=Recovery.BuildInstruction(ReadRecoveryJournal())??lastInstruction;
    SuspendLayout();
    try{
-    SwapTexts(this,en);settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));settingsTip.SetToolTip(tgGuard,L.T("Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста"));settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));profileCaption.Text=L.En?"DNS profile":"DNS-профиль";scopeCaption.Text=ScopeNote;scopeSel.AccessibleDescription=ScopeNote;
+    SwapTexts(this,en);settingsTip.SetToolTip(tgFailover,L.T("Только предложение, без переключения"));settingsTip.SetToolTip(tgGuard,L.T("Закрывать Claude Desktop/CLI и блокировать в брандмауэре без моста"));settingsTip.SetToolTip(tgAutoUpdate,L.T("Не чаще раза в 24 часа на GitHub"));settingsTip.SetToolTip(tgGeo,GeoTip);tgGeo.Text=L.En?"Block Claude on a bad location":"Блокировать Claude при плохой локации";RefreshLocationRow();profileCaption.Text=L.En?"DNS profile":"DNS-профиль";scopeCaption.Text=ScopeNote;scopeSel.AccessibleDescription=ScopeNote;
     BuildProfiles();int pi=profiles.FindIndex(x=>x.SelectionId==settings.Profile);profileSelect.SetSelectedSilently(pi<0?0:pi);
     scopeSel.Items=ScopeItems();
     nav.AccessibleName=L.T(NavBar.Labels[nav.Selected]);
@@ -250,6 +256,10 @@ namespace AntigravityGeminiDns {
    tgFailover.Bounds=new Rectangle(0,yB,iwPx,hFail);yB+=hFail;
    int hGuard=RowH(tgGuard,tgGuard.Text,tgGuard.Subtitle,togTextW);
    tgGuard.Bounds=new Rectangle(0,yB,iwPx,hGuard);yB+=hGuard;
+   int hGeo=RowH(tgGeo,tgGeo.Text,tgGeo.Subtitle,togTextW);
+   tgGeo.Bounds=new Rectangle(0,yB,iwPx,hGeo);yB+=hGeo;
+   int hGeoRow=Math.Max(R(31),RowH(geoRow,geoRow.Text,geoRow.Subtitle,togTextW));
+   geoRow.Bounds=new Rectangle(0,yB,iwPx,hGeoRow);yB+=hGeoRow;
    int hUpd=RowH(tgAutoUpdate,tgAutoUpdate.Text,tgAutoUpdate.Subtitle,togTextW);
    tgAutoUpdate.Bounds=new Rectangle(0,yB,iwPx,hUpd);yB+=hUpd;
    int hReset=R(31);
@@ -286,6 +296,34 @@ namespace AntigravityGeminiDns {
    }
    RefreshExitLagHome();
    RefreshAppDetail();
+  }
+  string GeoTip=>L.En
+   ?"Before Claude may run, asks Anthropic's own edge (claude.ai / api.anthropic.com) which IP and country it sees through the bridge. Blocked country, local/private IP, Tor, split paths, your real IP leaking, or no answer: Claude is closed and blocked in the Firewall."
+   :"Перед запуском Claude спрашивает у самого Anthropic (claude.ai / api.anthropic.com), какой IP и страну он видит через мост. Запрещённая страна, локальный IP, Tor, расщеплённый путь, утечка реального IP или нет ответа — Claude закрывается и блокируется в брандмауэре.";
+  internal void RefreshLocationRow(){
+   if(geoRow==null||geoRow.IsDisposed)return;
+   var set=ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries);
+   geoRow.Text=(L.En?"Blocked countries: ":"Запрещённые страны: ")+set.Count;
+   var v=locationVerdict;
+   geoRow.Subtitle=!settings.GuardLocation?(L.En?"Location guard is off":"Защита местоположения выключена")
+    :v==null?(isActive?(L.En?"Checking what Anthropic sees…":"Проверяю, что видит Anthropic…"):(L.En?"Waiting for the bridge (Anthropic is not contacted without it)":"Жду мост (без него Anthropic не опрашивается)"))
+    :(v.Safe?"✓ ":"✕ ")+v.Summary;
+  }
+  void EditBlockedCountries(){
+   using var f=new Form{Text=L.En?"Blocked countries (ISO codes)":"Запрещённые страны (ISO-коды)",FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,ClientSize=new Size(420,230),BackColor=Theme.Bg,ForeColor=Theme.Text,Font=Theme.FontBody()};
+   var hint=new Label{Text=L.En?"Two-letter country codes, separated by commas. If Anthropic sees any of these, Claude is closed and blocked.":"Двухбуквенные коды стран через запятую. Если Anthropic видит одну из них, Claude закрывается и блокируется.",Bounds=new Rectangle(12,10,396,36),ForeColor=Theme.Muted};
+   var box=new TextBox{Multiline=true,Bounds=new Rectangle(12,50,396,120),Text=string.Join(", ",ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x=>x)),ScrollBars=ScrollBars.Vertical,BackColor=Theme.Raised,ForeColor=Theme.Text,BorderStyle=BorderStyle.FixedSingle};
+   var reset=new Button{Text=L.En?"Defaults":"По умолчанию",Bounds=new Rectangle(12,184,110,30),FlatStyle=FlatStyle.Flat};
+   var ok=new Button{Text="OK",DialogResult=DialogResult.OK,Bounds=new Rectangle(232,184,84,30),FlatStyle=FlatStyle.Flat};
+   var cancel=new Button{Text=L.En?"Cancel":"Отмена",DialogResult=DialogResult.Cancel,Bounds=new Rectangle(324,184,84,30),FlatStyle=FlatStyle.Flat};
+   reset.Click+=(_,__)=>box.Text=string.Join(", ",ClaudeLocationGuard.DefaultBlockedCountries);
+   f.Controls.AddRange(new Control[]{hint,box,reset,ok,cancel});f.AcceptButton=ok;f.CancelButton=cancel;
+   if(f.ShowDialog(this)!=DialogResult.OK)return;
+   settings.BlockedCountries=ClaudeLocationGuard.NormalizeCountries(new[]{box.Text}).OrderBy(x=>x).ToList();
+   SaveSettings();
+   locationMon.Invalidate();
+   _=CheckClaudeLocationAsync(true);
+   RefreshLocationRow();
   }
   internal async Task ToggleAnthropicBlockRuleAsync(){
    if(busy||IsDisposed)return;

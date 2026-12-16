@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace AntigravityGeminiDns {
+ // Location guard for Claude: before Claude may run, the program asks Anthropic's own edge which IP and country it would see,
+ // through the same path Claude uses (Windows resolver + system proxy). Anything it cannot prove safe is blocked (fail-closed).
+ internal sealed class TraceResult {
+  public string Url="";public bool Ok;public string Ip="";public string Country="";public string Error="";
+ }
+ internal sealed class LocationVerdict {
+  public bool Safe;
+  public string Code="";      // LOCATION_OK, LOCATION_BLOCKED_COUNTRY, LOCATION_UNVERIFIED, LOCATION_LOCAL_IP, LOCATION_TOR, LOCATION_REAL_IP_EXPOSED, LOCATION_MISMATCH
+  public string Reason="";
+  public string AnthropicIp="",AnthropicCountry="";
+  public string DirectIp="",DirectCountry="";
+  public bool VpnOrProxy;public string VpnSource="";
+  public DateTime Utc;
+  public string Summary=>(Safe?"OK":"BLOCKED")+" · Anthropic sees "+(string.IsNullOrEmpty(AnthropicCountry)?"?":AnthropicCountry)+(string.IsNullOrEmpty(AnthropicIp)?"":" ("+AnthropicIp+")")
+   +(string.IsNullOrEmpty(DirectCountry)?"":" · local "+DirectCountry+(string.IsNullOrEmpty(DirectIp)?"":" ("+DirectIp+")"))
+   +(VpnOrProxy?" · VPN/proxy: "+VpnSource:"");
+ }
+
+ internal static class ClaudeLocationGuard {
+  // Countries and territories where Anthropic does not offer Claude, plus sanctioned regions. Editable in Settings.
+  public static readonly string[] DefaultBlockedCountries={
+   "RU","BY","CN","HK","MO","IR","KP","SY","CU","VE","AF","MM","ER","LY","SO","SD","SS","YE","CF","NI"
+  };
+  // Cloudflare /cdn-cgi/trace on Anthropic's own hosts: "loc" is exactly the country Anthropic's edge attributes the request to.
+  internal static readonly string[] AnthropicTraceUrls={
+   "https://claude.ai/cdn-cgi/trace",
+   "https://api.anthropic.com/cdn-cgi/trace",
+   "https://console.anthropic.com/cdn-cgi/trace"
+  };
+  // Direct (no proxy) egress: what the internet sees from this PC without the bridge.
+  internal static readonly string[] DirectTraceUrls={"https://1.1.1.1/cdn-cgi/trace","https://1.0.0.1/cdn-cgi/trace"};
+
+  public static HashSet<string> NormalizeCountries(IEnumerable<string> list){
+   var set=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   foreach(var raw in list??Array.Empty<string>()){
+    foreach(var part in (raw??"").Split(new[]{',',';',' ','\n','\r','\t'},StringSplitOptions.RemoveEmptyEntries)){
+     string c=part.Trim().ToUpperInvariant();
+     if(c.Length==2&&c.All(ch=>ch>='A'&&ch<='Z'))set.Add(c);
+    }
+   }
+   return set;
+  }
+
+  internal static Dictionary<string,string> ParseTrace(string body){
+   var d=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+   foreach(var line in (body??"").Split('\n')){
+    int i=line.IndexOf('=');
+    if(i>0)d[line.Substring(0,i).Trim()]=line.Substring(i+1).Trim();
+   }
+   return d;
+  }
+
+  // Private, loopback, link-local, CGNAT, ULA: an address Anthropic could never legitimately see means the path is broken or spoofed.
+  internal static bool IsLocalAddress(string ip){
+   if(!IPAddress.TryParse(ip??"",out var a))return false;
+   if(IPAddress.IsLoopback(a))return true;
+   if(a.IsIPv4MappedToIPv6)a=a.MapToIPv4();
+   if(a.AddressFamily==AddressFamily.InterNetwork){
+    var b=a.GetAddressBytes();
+    return b[0]==10||b[0]==127||b[0]==0||(b[0]==172&&b[1]>=16&&b[1]<=31)||(b[0]==192&&b[1]==168)||(b[0]==169&&b[1]==254)||(b[0]==100&&b[1]>=64&&b[1]<=127);
+   }
+   if(a.AddressFamily==AddressFamily.InterNetworkV6){
+    var b=a.GetAddressBytes();
+    return a.IsIPv6LinkLocal||a.IsIPv6SiteLocal||(b[0]&0xFE)==0xFC||a.Equals(IPAddress.IPv6None)||a.Equals(IPAddress.IPv6Any);
+   }
+   return false;
+  }
+
+  // Pure decision: every rule fails closed. Kept free of I/O so it can be tested offline.
+  internal static LocationVerdict Evaluate(IReadOnlyList<TraceResult> anthropic,TraceResult direct,bool vpnOrProxy,string vpnSource,ISet<string> blocked,DateTime utc,int apiGateStatus=0){
+   var v=new LocationVerdict{Utc=utc,VpnOrProxy=vpnOrProxy,VpnSource=vpnSource??"",DirectIp=direct?.Ip??"",DirectCountry=direct?.Country??""};
+   var ok=(anthropic??Array.Empty<TraceResult>()).Where(r=>r!=null&&r.Ok).ToList();
+   LocationVerdict Block(string code,string reason){v.Safe=false;v.Code=code;v.Reason=reason;return v;}
+   if(ok.Count==0)
+    return Block("LOCATION_UNVERIFIED","Could not ask Anthropic's edge which location it sees ("+string.Join("; ",(anthropic??Array.Empty<TraceResult>()).Select(r=>r?.Error).Where(e=>!string.IsNullOrEmpty(e)).Take(2))+"). Blocking until verified.");
+   v.AnthropicIp=ok[0].Ip;v.AnthropicCountry=ok[0].Country;
+   foreach(var r in ok){
+    string c=(r.Country??"").ToUpperInvariant();
+    if(IsLocalAddress(r.Ip))return Block("LOCATION_LOCAL_IP","Anthropic edge reports a local/private address ("+r.Ip+") — the path is broken or spoofed.");
+    if(c.Length!=2||c=="XX")return Block("LOCATION_UNVERIFIED","Anthropic edge could not attribute a country to "+r.Ip+".");
+    if(c=="T1")return Block("LOCATION_TOR","Anthropic edge sees a Tor exit ("+r.Ip+").");
+    if(blocked.Contains(c))return Block("LOCATION_BLOCKED_COUNTRY","Anthropic sees "+c+" ("+r.Ip+"), which is on the blocked list.");
+   }
+   // Different Anthropic hosts must agree: a split path (one host proxied, another leaking) is exactly what triggers "suspicious activity".
+   var countries=ok.Select(r=>(r.Country??"").ToUpperInvariant()).Distinct().ToList();
+   if(countries.Count>1)return Block("LOCATION_MISMATCH","Anthropic hosts see different countries ("+string.Join(", ",countries)+") — traffic is split between paths.");
+   if(direct!=null&&direct.Ok){
+    string dc=(direct.Country??"").ToUpperInvariant();
+    bool directBad=dc.Length!=2||dc=="XX"||blocked.Contains(dc);
+    if(directBad&&ok.Any(r=>string.Equals(r.Ip,direct.Ip,StringComparison.OrdinalIgnoreCase)))
+     return Block("LOCATION_REAL_IP_EXPOSED","Anthropic sees your real IP "+direct.Ip+" ("+dc+") — the bridge/VPN is not carrying Claude traffic.");
+   }
+   // Anthropic's own gate: without a key the API answers 401; a 403 means the edge rejects this IP
+   // ("unsupported region, or a VPN, proxy or hosting network") — exactly what a session would hit.
+   if(apiGateStatus==403)return Block("LOCATION_REJECTED_BY_ANTHROPIC","Anthropic's API rejects this connection (HTTP 403: unsupported region or flagged VPN/proxy/hosting IP).");
+   v.Safe=true;v.Code="LOCATION_OK";v.Reason="Anthropic sees "+v.AnthropicCountry+" ("+v.AnthropicIp+").";
+   return v;
+  }
+
+  static async Task<TraceResult> TraceAsync(string url,bool useProxy,CancellationToken ct){
+   var r=new TraceResult{Url=url};
+   try{
+    using var handler=new HttpClientHandler{UseProxy=useProxy,UseCookies=false,AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.All};
+    using var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7)};
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
+    using var resp=await http.GetAsync(url,ct).ConfigureAwait(false);
+    if((int)resp.StatusCode!=200){r.Error=new Uri(url).Host+": HTTP "+(int)resp.StatusCode;return r;}
+    var d=ParseTrace(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+    if(!d.TryGetValue("ip",out var ip)||!d.TryGetValue("loc",out var loc)){r.Error=new Uri(url).Host+": no trace";return r;}
+    r.Ip=ip;r.Country=(loc??"").ToUpperInvariant();r.Ok=true;
+   }catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
+   catch(Exception e){r.Error=new Uri(url).Host+": "+(e.InnerException?.Message??e.Message);}
+   return r;
+  }
+
+  // Unauthenticated request: carries no account, cookie or key. Returns the HTTP status, or 0 when unreachable.
+  static async Task<int> ApiGateAsync(CancellationToken ct){
+   try{
+    using var handler=new HttpClientHandler{UseProxy=true,UseCookies=false,AllowAutoRedirect=false};
+    using var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7)};
+    using var req=new HttpRequestMessage(HttpMethod.Get,"https://api.anthropic.com/v1/models");
+    req.Headers.TryAddWithoutValidation("anthropic-version","2023-06-01");
+    using var resp=await http.SendAsync(req,ct).ConfigureAwait(false);
+    return (int)resp.StatusCode;
+   }catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
+   catch{return 0;}
+  }
+  public static async Task<LocationVerdict> CheckAsync(IEnumerable<string> blockedList,bool vpnOrProxy,string vpnSource,CancellationToken ct){
+   var blocked=NormalizeCountries(blockedList);
+   var anthropicTasks=AnthropicTraceUrls.Select(u=>TraceAsync(u,true,ct)).ToArray();
+   var gateTask=ApiGateAsync(ct);
+   TraceResult direct=null;
+   foreach(var u in DirectTraceUrls){direct=await TraceAsync(u,false,ct).ConfigureAwait(false);if(direct.Ok)break;}
+   var anthropic=await Task.WhenAll(anthropicTasks).ConfigureAwait(false);
+   int gate=await gateTask.ConfigureAwait(false);
+   return Evaluate(anthropic,direct,vpnOrProxy,vpnSource,blocked,DateTime.UtcNow,gate);
+  }
+ }
+ // Shared state machine for both UIs: when to probe, how long a verdict is trusted, and whether our firewall lock is in place.
+ internal sealed class ClaudeLocationMonitor:IDisposable {
+  public static readonly TimeSpan MaxAge=TimeSpan.FromMinutes(5);
+  public LocationVerdict Verdict{get;private set;}
+  public bool LockOwned;   // true only when WE locked Claude for a location reason while the bridge was up
+  public DateTime LastLockTryUtc=DateTime.MinValue;
+  public bool LastLockFailed;
+  // Firewall rules name exact executables. A Claude binary installed after the lock (new claude-code version, Desktop update)
+  // is not covered, so the set that was locked is remembered and compared with what is installed now.
+  HashSet<string> lockedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  DateTime lastCoverageUtc=DateTime.MinValue;bool lastUncovered;
+  public void MarkLocked(){try{lockedPaths=new HashSet<string>(ClaudeGuard.DiscoverClaudeExecutables(),StringComparer.OrdinalIgnoreCase);}catch{}lastCoverageUtc=DateTime.UtcNow;lastUncovered=false;}
+  public bool HasUncoveredClaude(){
+   if(DateTime.UtcNow-lastCoverageUtc<TimeSpan.FromMinutes(2))return lastUncovered;
+   lastCoverageUtc=DateTime.UtcNow;
+   try{lastUncovered=ClaudeGuard.DiscoverClaudeExecutables().Any(p=>!lockedPaths.Contains(p));}catch{lastUncovered=false;}
+   return lastUncovered;
+  }
+  // One UAC prompt per episode; a declined/failed prompt backs off longer so the user is not nagged.
+  public bool LockDue(bool firewallLocked){
+   if(firewallLocked&&!HasUncoveredClaude())return false;
+   return DateTime.UtcNow-LastLockTryUtc>=(LastLockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromMinutes(3));
+  }
+  bool checking,wasActive;DateTime nextUtc=DateTime.MinValue;string lastCode;
+  public ClaudeLocationMonitor(){
+   try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged+=OnNet;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=OnNetAvail;}catch{}
+  }
+  void OnNet(object s,EventArgs e)=>Invalidate();
+  void OnNetAvail(object s,System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)=>Invalidate();
+  public void Dispose(){try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged-=OnNet;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged-=OnNetAvail;}catch{}}
+  // Fail-closed: a new network path may carry a new location, so the old verdict no longer proves anything.
+  public void Invalidate(){Verdict=null;nextUtc=DateTime.MinValue;}
+  public bool Safe(bool enabled){var v=Verdict;return !enabled||(v!=null&&v.Safe&&DateTime.UtcNow-v.Utc<MaxAge);}
+  public string Reason(bool bridgeActive,bool recoveryNeeded,bool enabled,bool en){
+   if(!bridgeActive)return en?"DNS bridge is not active":"DNS-мост не активен";
+   if(recoveryNeeded)return en?"bridge needs recovery":"мост требует восстановления";
+   if(!enabled)return "";
+   var v=Verdict;
+   if(v==null)return en?"location not verified yet":"местоположение ещё не проверено";
+   if(!v.Safe)return v.Reason;
+   if(DateTime.UtcNow-v.Utc>=MaxAge)return en?"location check is stale":"проверка местоположения устарела";
+   return "";
+  }
+  // Returns (verdict, changed) when a probe ran, or null when nothing was due. Anthropic is never contacted while the bridge is down.
+  public async Task<(LocationVerdict Verdict,bool Changed)?> TickAsync(bool bridgeActive,IEnumerable<string> blocked,bool force,CancellationToken ct){
+   if(checking)return null;
+   if(!bridgeActive){wasActive=false;return null;}
+   if(!wasActive){wasActive=true;force=true;}
+   if(!force&&DateTime.UtcNow<nextUtc)return null;
+   checking=true;
+   try{
+    var env=await Task.Run(()=>EnvironmentInspector.Inspect(true,false,null)).ConfigureAwait(true);
+    var v=await ClaudeLocationGuard.CheckAsync(blocked,env.VpnOrProxyActive,env.VpnSource,ct).ConfigureAwait(true);
+    Verdict=v;nextUtc=DateTime.UtcNow+(v.Safe?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(20));
+    bool changed=lastCode!=v.Code;lastCode=v.Code;
+    return (v,changed);
+   }finally{checking=false;}
+  }
+ }
+}
