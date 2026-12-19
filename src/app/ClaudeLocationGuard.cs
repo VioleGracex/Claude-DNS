@@ -27,10 +27,17 @@ namespace AntigravityGeminiDns {
  }
 
  internal static class ClaudeLocationGuard {
-  // Countries and territories where Anthropic does not offer Claude, plus sanctioned regions. Editable in Settings.
-  public static readonly string[] DefaultBlockedCountries={
-   "RU","BY","CN","HK","MO","IR","KP","SY","CU","VE","AF","MM","ER","LY","SO","SD","SS","YE","CF","NI"
-  };
+  // Anthropic's own list (https://www.anthropic.com/supported-countries, effective 2026-11-12): 185 supported countries,
+  // and territories of a supported country count as supported. Every ISO 3166-1 code left over is unsupported — these are
+  // always blocked. (Ukraine is supported except Crimea, Donetsk, Kherson, Luhansk, Zaporizhzhia: Cloudflare reports all of
+  // it as UA, so those regions cannot be told apart here.)
+  public const string SupportedListSource="anthropic.com/supported-countries · effective 2026-11-12";
+  public static readonly string[] AnthropicUnsupported={"AF","AQ","BY","CN","CU","EH","HK","IR","KP","MM","MO","RU","SY","VE","YE"};
+  // The user's own extra blocked countries (Settings). Empty by default: Anthropic's list already decides.
+  public static readonly string[] DefaultBlockedCountries=Array.Empty<string>();
+  // The list shipped before 2.2.6 (it wrongly blocked supported CF, ER, LY, NI, SO, SD, SS): a saved copy of it is cleared.
+  internal static readonly string[] LegacyDefaultBlocked={"RU","BY","CN","HK","MO","IR","KP","SY","CU","VE","AF","MM","ER","LY","SO","SD","SS","YE","CF","NI"};
+  public static HashSet<string> EffectiveBlocked(IEnumerable<string> userExtra){var s=NormalizeCountries(userExtra);s.UnionWith(AnthropicUnsupported);return s;}
   // Cloudflare /cdn-cgi/trace on Anthropic's own hosts: "loc" is exactly the country Anthropic's edge attributes the request to.
   internal static readonly string[] AnthropicTraceUrls={
    "https://claude.ai/cdn-cgi/trace",
@@ -95,9 +102,10 @@ namespace AntigravityGeminiDns {
     if(c=="T1")return Block("LOCATION_TOR","Anthropic edge sees a Tor exit ("+r.Ip+").");
     if(blocked.Contains(c))return Block("LOCATION_BLOCKED_COUNTRY","Anthropic sees "+c+" ("+r.Ip+"), which is on the blocked list.");
    }
-   // Different Anthropic hosts must agree: a split path (one host proxied, another leaking) is exactly what triggers "suspicious activity".
+   // Hosts that see different countries are only reported when all of them are allowed (your rules decide, not the split):
+   // a blocked country on any host was already caught above, and the real-IP check below still catches a leaking host.
    var countries=ok.Select(r=>(r.Country??"").ToUpperInvariant()).Where(c=>c.Length==2&&c!="XX").Distinct().ToList();
-   if(countries.Count>1)return Block("LOCATION_MISMATCH","Anthropic hosts see different countries ("+string.Join(", ",countries)+") — traffic is split between paths.");
+   string split=countries.Count>1?" Note: Anthropic hosts see different allowed countries ("+string.Join(", ",countries)+").":"";
    if(direct!=null&&direct.Ok){
     string dc=(direct.Country??"").ToUpperInvariant();
     bool directBad=dc.Length!=2||dc=="XX"||blocked.Contains(dc);
@@ -108,7 +116,7 @@ namespace AntigravityGeminiDns {
    // ("unsupported region, or a VPN, proxy or hosting network") — exactly what a session would hit.
    if(apiGateStatus==403)return Block("LOCATION_REJECTED_BY_ANTHROPIC","Anthropic's API rejects this connection (HTTP 403: unsupported region or flagged VPN/proxy/hosting IP).");
    if(countries.Count==0)return Unconfirmed("Anthropic's edge answered but could not attribute a country; not blocking.");
-   v.Safe=true;v.Code="LOCATION_OK";v.Reason="Anthropic sees "+v.AnthropicCountry+" ("+v.AnthropicIp+").";
+   v.Safe=true;v.Code="LOCATION_OK";v.Reason="Anthropic sees "+v.AnthropicCountry+" ("+v.AnthropicIp+")."+split;
    return v;
   }
 
@@ -141,7 +149,7 @@ namespace AntigravityGeminiDns {
    catch{return 0;}
   }
   public static async Task<LocationVerdict> CheckAsync(IEnumerable<string> blockedList,bool vpnOrProxy,string vpnSource,CancellationToken ct){
-   var blocked=NormalizeCountries(blockedList);
+   var blocked=EffectiveBlocked(blockedList);   // Anthropic-unsupported locations + the user's extras
    var anthropicTasks=AnthropicTraceUrls.Select(u=>TraceAsync(u,true,ct)).ToArray();
    var gateTask=ApiGateAsync(ct);
    TraceResult direct=null;
@@ -189,6 +197,7 @@ namespace AntigravityGeminiDns {
   }
   // Removing the lock needs the same admin step: same backoff, so a flapping network does not nag.
   public bool UnlockDue()=>!checking&&Stable&&DateTime.UtcNow-LastUnlockTryUtc>=(LastUnlockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromSeconds(30));
+  public bool Checking=>checking;
   bool checking;bool? lastActive;DateTime nextUtc=DateTime.MinValue;string lastCode;
   public ClaudeLocationMonitor(){
    try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged+=OnNet;System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=OnNetAvail;}catch{}

@@ -310,8 +310,15 @@ namespace AntigravityGeminiDns {
     Directory.CreateDirectory(DataDir);
     string verb = args.Length > 2 ? args[2] : "";
     switch (verb) {
-     case "apply":   // apply <strategy> <ytMode> <gameMode> <autostart 0|1> [vpnRevive 0|1..45]
+     case "apply":   // apply <strategy> <ytMode> <gameMode> <autostart 0|1> [vpnRevive 0|1..45] [claude 0|1]
+      if (args.Length > 8) SetClaudeMode(Arg(args, 8) == "1");
       (ok, detail) = Apply(Arg(args, 3), Arg(args, 4), Arg(args, 5), Arg(args, 6) == "1", int.TryParse(Arg(args, 7), out int vr) ? vr : 0);
+      break;
+     case "claude":   // claude <0|1>: 1 = zapret also handles Claude (fallback), 0 = Claude is excluded
+      SetClaudeMode(Arg(args, 3) == "1");
+      EnsureClaudeExclusions();
+      ok = Scm.State(ServiceName, out _) != Scm.RUNNING || ElevatedStartStop(true);
+      detail = ClaudeMode() ? "zapret now also handles Claude (fallback)" : "zapret no longer touches Claude";
       break;
      case "start":
       (ok, detail) = (ElevatedStartStop(true), "zapret running");
@@ -414,6 +421,7 @@ namespace AntigravityGeminiDns {
    if (!IsStrategy(strategy)) return (false, "Unknown strategy: " + strategy);
    if (vpn != 0 && VpnById(vpn) == null) return (false, "Unknown VPN revive strategy: " + vpn);
    EnsureInstalled();
+   EnsureClaudeExclusions();
    StopForeign();
    EnableTcpTimestamps();
    string exe = Path.Combine(InstallDir, "bin", "winws2.exe");
@@ -426,6 +434,51 @@ namespace AntigravityGeminiDns {
    }
    if (!ElevatedStartStop(true)) return (false, $"winws2 did not stay running with {strategy}" + (vpn > 0 ? $" + VPN revive #{vpn}" : "") + " — try another strategy");
    return (true, $"zapret running: {strategy}" + (vpn > 0 ? $" + VPN revive #{vpn}" : ""));
+  }
+
+  // Claude/Anthropic traffic is never touched by zapret: its fake/disorder packets and the ipset-all profile can make
+  // Anthropic's hosts see the connection differently (split paths, resets). Their hosts and Anthropic's own IP ranges
+  // go into the user exclude lists as a marked block, rewritten on every Apply.
+  internal static readonly string[] ClaudeHosts = { "claude.ai", "claude.com", "anthropic.com", "claudeusercontent.com", "clau.de" };
+  internal static readonly string[] ClaudeIpRanges = { "160.79.104.0/23", "2607:6bc0::/48" };
+  const string ClaudeBegin = "# AI DNS Claude - begin", ClaudeEnd = "# AI DNS Claude - end";
+  internal static bool SetMarkedBlock(string file, string begin, string end, string[] lines, string placeholder) {
+   var keep = new List<string>(); bool inside = false;
+   foreach (var l in File.Exists(file) ? File.ReadAllLines(file) : Array.Empty<string>()) {
+    if (l.Trim() == begin) { inside = true; continue; }
+    if (l.Trim() == end) { inside = false; continue; }
+    if (!inside) keep.Add(l);
+   }
+   while (keep.Count > 0 && keep[^1].Trim() == "") keep.RemoveAt(keep.Count - 1);
+   if (keep.Count == 0 && lines.Length == 0) keep.Add(placeholder);   // winws2 refuses an empty list
+   if (lines.Length > 0) { keep.Add(begin); keep.AddRange(lines); keep.Add(end); }
+   string text = string.Join(Environment.NewLine, keep) + Environment.NewLine;
+   if (File.Exists(file) && File.ReadAllText(file) == text) return false;
+   File.WriteAllText(file, text);
+   return true;
+  }
+  // The fallback switch lives with the service (HKLM, like the strategy), so the elevated guard task sees the same choice.
+  internal static bool ClaudeMode() { try { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName); return (k?.GetValue("AiDnsClaude") as string) == "1"; } catch { return false; } }
+  static void SetClaudeMode(bool on) { try { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName, true); k?.SetValue("AiDnsClaude", on ? "1" : "0"); } catch { } }
+  internal static bool EnsureClaudeExclusions(string dir = null, bool? zapretHandlesClaude = null) {
+   try {
+    string lists = Path.Combine(dir ?? InstallDir, "lists");
+    if (!Directory.Exists(lists)) return false;
+    bool handle = zapretHandlesClaude ?? ClaudeMode();
+    bool a = SetMarkedBlock(Path.Combine(lists, "list-exclude-user.txt"), ClaudeBegin, ClaudeEnd, handle ? Array.Empty<string>() : ClaudeHosts, "domain.example.abc");
+    bool b = SetMarkedBlock(Path.Combine(lists, "ipset-exclude-user.txt"), ClaudeBegin, ClaudeEnd, handle ? Array.Empty<string>() : ClaudeIpRanges, "203.0.113.113/32");
+    return a || b;
+   } catch { return false; }
+  }
+
+  // Elevated callers (guard task, an elevated AI DNS): add the Claude block to an already installed zapret and restart
+  // winws2 if it is running, so a zapret set up by an older version stops touching Claude without a manual Restart.
+  internal static string RefreshClaudeExclusions() {
+   try {
+    if (!Directory.Exists(Path.Combine(InstallDir, "lists")) || !EnsureClaudeExclusions()) return "";
+    if (Scm.State(ServiceName, out _) == Scm.RUNNING) return ElevatedStartStop(true) ? "zapret now skips Claude (restarted)" : "zapret list updated; restart it from the Unblock page";
+    return "zapret will skip Claude";
+   } catch { return ""; }
   }
 
   // Direct apps: keep a marked block of domains in list-exclude-user.txt; restart winws2 if it is running so it re-reads the list.

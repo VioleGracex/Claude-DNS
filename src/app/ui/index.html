@@ -1415,8 +1415,15 @@
               </div>
               <div class="shield-row">
                 <div>
+                  <div style="font-size:13px;font-weight:600">Use zapret for Claude too (fallback)</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Off (recommended): zapret never touches Claude/Anthropic, so it can't split Claude's path. Turn on only if Claude does not connect without it — Location Guard rechecks right after.</div>
+                </div>
+                <button id="zpClaude" class="toggle-track off" onclick="send('zapret:setClaude',{value:!(state.zapret&&state.zapret.forClaude)})"><span class="toggle-thumb"></span></button>
+              </div>
+              <div class="shield-row">
+                <div>
                   <div style="font-size:13px;font-weight:600">Start with Windows</div>
-                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">The service starts at boot, before you sign in.</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">The service starts at boot, before you sign in.
                 </div>
                 <button id="zpAuto" class="toggle-track off" onclick="send('zapret:setAutostart',{value:!(state.zapret&&state.zapret.autostart)})"><span class="toggle-thumb"></span></button>
               </div>
@@ -1705,9 +1712,11 @@
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Asks Anthropic's own edge which IP and country it sees (with or without the bridge). Blocked country, local IP, Tor, split paths, real IP leaking or API 403 → Claude's connection is blocked. A check that can't run does not block.</div>
                 <div id="guardLocState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
                 <div id="guardIncident" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
+                <div id="guardAnthropicList" style="font-size:11.5px;color:var(--text-muted);margin-top:6px"></div>
                 <div style="display:flex;gap:6px;margin-top:6px">
-                  <input id="guardCountries" type="text" spellcheck="false" class="num-input" style="flex:1;min-width:0;font-size:12px" placeholder="RU, BY, CN, IR …" />
+                  <input id="guardCountries" type="text" spellcheck="false" class="num-input" style="flex:1;min-width:0;font-size:12px" placeholder="Your extra blocked countries (optional), e.g. KZ, TR" />
                   <button class="btn btn-sm" onclick="send('guard:countries',{value:$('guardCountries').value})">Save</button>
+                  <button id="guardRecheckBtn" class="btn btn-sm" onclick="send('guard:recheck')">Recheck now</button>
                 </div>
               </div>
               <button id="tgGuardLocation" class="toggle-track off" onclick="send('guard:location')"><span class="toggle-thumb"></span></button>
@@ -2165,6 +2174,10 @@
         inc.textContent = !gi ? '' : '⚠ ' + gi.time + ' — ' + gi.reason + ' ' + (gi.protected ? 'Claude was blocked.' : 'Claude was NOT blocked (admin prompt declined or pending). Turn on \u201cStart with admin rights\u201d to lock without a prompt.');
         inc.style.color = !gi ? '' : gi.protected ? '#F59E0B' : '#EF4444';
       }
+      const al = $('guardAnthropicList');
+      if (al) al.textContent = 'Always blocked — not supported by Anthropic (' + (state.anthropicSource || '') + '): ' + (state.anthropicUnsupported || '') + '. Every other country is allowed unless you add it below.';
+      const rb = $('guardRecheckBtn');
+      if (rb) { rb.disabled = !!state.locationChecking || !state.guardLocation; rb.innerHTML = state.locationChecking ? '<span class="spinner"></span> Checking…' : 'Recheck now'; }
       const tgl = $('tgGuardLocation'); if (tgl) tgl.classList.toggle('off', !state.guardLocation);
       const ci = $('guardCountries'); if (ci && document.activeElement !== ci) ci.value = state.blockedCountries || '';
     }
@@ -2840,6 +2853,8 @@
     renderVpn(z, busy);
     $('zpAuto').classList.toggle('off', !z.autostart);
     $('zpAuto').disabled = busy;
+    $('zpClaude').classList.toggle('off', !z.forClaude);
+    $('zpClaude').disabled = busy;
     $('zpTestBtn').disabled = busy || !z.packOk;
     $('zpTestBtn').textContent = z.testsTime ? 'Test all (again)' : 'Test all';
     const testing = z.op === 'test';

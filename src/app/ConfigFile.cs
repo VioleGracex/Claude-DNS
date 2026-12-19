@@ -118,6 +118,8 @@ namespace AntigravityGeminiDns {
     if(s.SavedAddrs==null)s.SavedAddrs=new System.Collections.Generic.List<SavedAddr>();
     if(s.Pool==null)s.Pool=new System.Collections.Generic.List<PoolEntry>();
     s.NormalizeProfileIdentity();
+    // Before 2.2.6 the default blocked list was saved into settings; Anthropic's own list replaces it (extras stay).
+    if(s.BlockedCountries!=null&&ClaudeLocationGuard.NormalizeCountries(s.BlockedCountries).SetEquals(ClaudeLocationGuard.LegacyDefaultBlocked))s.BlockedCountries=new System.Collections.Generic.List<string>();
     return new Parsed{Settings=s};
    }catch{return new Parsed{Reason="BROKEN"};}
   }

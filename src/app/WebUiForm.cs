@@ -421,7 +421,7 @@ namespace AntigravityGeminiDns {
    bool pending = st.Running && (st.Strategy != sel || st.YtMode != settings.ZapretYtMode || st.GameMode != settings.ZapretGameFilter || st.Vpn != settings.ZapretVpnRevive);
    return new {
     packOk = st.PackOk, version = Zapret.Version, installed = st.Installed, serviceExists = st.ServiceExists, running = st.Running, state = st.State,
-    autostart = settings.ZapretAutostart, current = st.Strategy, selected = sel, pending,
+    autostart = settings.ZapretAutostart, forClaude = settings.ZapretForClaude, current = st.Strategy, selected = sel, pending,
     ytMode = settings.ZapretYtMode, gameMode = settings.ZapretGameFilter, appliedYt = st.YtMode, appliedGame = st.GameMode,
     vpn = settings.ZapretVpnRevive, appliedVpn = st.Vpn,
     vpnStrategies = Zapret.VpnStrategies().Select(v => new { id = v.Id, name = v.Name }).ToArray(),
@@ -456,7 +456,7 @@ namespace AntigravityGeminiDns {
   }
 
   Task<(bool Ok, string Detail)> ZapretApply(string name) =>
-   Zapret.RunElevatedAsync(new[] { "apply", name, settings.ZapretYtMode, settings.ZapretGameFilter, settings.ZapretAutostart ? "1" : "0", settings.ZapretVpnRevive.ToString() });
+   Zapret.RunElevatedAsync(new[] { "apply", name, settings.ZapretYtMode, settings.ZapretGameFilter, settings.ZapretAutostart ? "1" : "0", settings.ZapretVpnRevive.ToString(), settings.ZapretForClaude ? "1" : "0" });
 
     object BuildTgState() {
    if (tg == null) return null;
@@ -512,6 +512,7 @@ namespace AntigravityGeminiDns {
     StartLiveTimer();
     StartGuardTimer();
     _ = RefreshElevatedAsync();
+    if (Program.IsAdmin()) _ = Task.Run(() => { string z = Zapret.RefreshClaudeExclusions(); if (z.Length > 0) BeginInvoke(() => PushLog("OK", z)); });
    } catch (Exception ex) {
     UiDiag.Paint("WebUiForm.Init", ex);
     MessageBox.Show(this, "WebView2 failed to initialize: " + ex.Message, AppIdentity.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -866,6 +867,9 @@ namespace AntigravityGeminiDns {
     guardIncident = locationMon.RecentIncident is GuardIncident gi ? new { time = gi.Local.ToString("HH:mm"), reason = gi.Reason, @protected = gi.Protected } : null,
     guardLocation = settings.GuardLocation,
     blockedCountries = string.Join(", ", ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x => x)),
+    anthropicUnsupported = string.Join(", ", ClaudeLocationGuard.AnthropicUnsupported),
+    anthropicSource = ClaudeLocationGuard.SupportedListSource,
+    locationChecking = locationMon.Checking,
     claudeSafe = ClaudeSafe,
     claudeBlockReason = ClaudeSafe ? "" : ClaudeBlockReason(),
     location = locationMon.Verdict == null ? null : new { safe = locationMon.Verdict.Safe, summary = locationMon.Verdict.Summary, reason = locationMon.Verdict.Reason, code = locationMon.Verdict.Code },
@@ -1107,6 +1111,14 @@ namespace AntigravityGeminiDns {
        settings.ZapretVpnRevive = v; settings.Save();
        PushState(zapretStatus.Running ? "VPN revive saved — press Apply to use it" : (v == 0 ? "VPN revive off" : $"VPN revive #{v} will be used on the next Start"));
       }
+      break;
+     }
+     case "zapret:setClaude": {
+      settings.ZapretForClaude = root.GetProperty("value").GetBoolean(); settings.Save();
+      if (zapretStatus.Installed || zapretStatus.ServiceExists) {
+       await ZapretActionAsync("autostart", settings.ZapretForClaude ? "Letting zapret carry Claude — approve the admin prompt…" : "Excluding Claude from zapret — approve the admin prompt…", () => Zapret.RunElevatedAsync(new[] { "claude", settings.ZapretForClaude ? "1" : "0" }));
+       locationMon.Invalidate(); _ = GuardTickAsync(true);   // the path may have changed: ask Anthropic again
+      } else PushState();
       break;
      }
      case "zapret:setAutostart": {
@@ -1609,10 +1621,17 @@ namespace AntigravityGeminiDns {
       PushState(settings.GuardLocation ? "Location guard is on" : "Location guard is off", "info");
       _ = GuardTickAsync(true);
       break;
+     case "guard:recheck":
+      // Ask Anthropic again right now (the user's "Recheck now"): a new verdict replaces the old one at once.
+      locationMon.Invalidate();
+      PushState(L.En ? "Checking what Anthropic sees…" : "Проверяю, что видит Anthropic…", "info");
+      await GuardTickAsync(true);
+      PushState();
+      break;
      case "guard:countries": {
       string raw = root.TryGetProperty("value", out var cv) ? cv.GetString() ?? "" : "";
       var set = ClaudeLocationGuard.NormalizeCountries(new[] { raw });
-      settings.BlockedCountries = set.Count > 0 || raw.Trim().Length > 0 ? set.OrderBy(x => x).ToList() : new List<string>(ClaudeLocationGuard.DefaultBlockedCountries);
+      settings.BlockedCountries = set.OrderBy(x => x).ToList();   // extras on top of Anthropic's unsupported list; empty is valid
       settings.Save();
       locationMon.Reset();
       PushState("Blocked countries: " + settings.BlockedCountries.Count, "good");
@@ -2185,6 +2204,7 @@ namespace AntigravityGeminiDns {
      try {
       var res = await Program.Elevate(bridgeActive ? "killswitch-on" : "killswitch-off", cancellationToken: lifeCts.Token);
       locationMon.LastUnlockFailed = res.Code != 0;
+      if (res.Code != 0) PushLog("WARN", (L.En ? "Claude guard: lock not removed (code " : "Защита Claude: блок не снят (код ") + res.Code + (L.En ? "). Press \"Remove Block Rule\" or turn on \"Start with admin rights\"." : "). Нажмите «Снять правило» или включите «Запуск с правами администратора»."));
       if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", L.En ? "Claude guard: connection verified — Claude's firewall lock removed" : "Защита Claude: соединение проверено — блок брандмауэра для Claude снят"); }
      } catch (OperationCanceledException) { throw; } catch { locationMon.LastUnlockFailed = true; }
      finally { guardPending = null; if (!IsDisposed && !exiting) PushState(); }

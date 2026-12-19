@@ -37,6 +37,7 @@ namespace AntigravityGeminiDns {
 
   public static int Run(){
    if(!Program.IsAdmin()){Console.WriteLine("GUARD_NEEDS_ELEVATED_TASK");return 2;}
+   {string z=Zapret.RefreshClaudeExclusions();if(z.Length>0)Console.WriteLine("GUARD_ZAPRET "+z);}
    if(UiRunning()){Console.WriteLine("GUARD_SKIPPED_WINDOW_OPEN");return 0;}
    var settings=AppSettings.Load();
    if(!settings.GuardClaude){Console.WriteLine("GUARD_OFF");return 0;}

@@ -308,7 +308,7 @@ namespace AntigravityGeminiDns {
   internal void RefreshLocationRow(){
    if(geoRow==null||geoRow.IsDisposed)return;
    var set=ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries);
-   geoRow.Text=(L.En?"Blocked countries: ":"Запрещённые страны: ")+set.Count;
+   geoRow.Text=(L.En?"Blocked: Anthropic's ":"Запрещено: по списку Anthropic ")+ClaudeLocationGuard.AnthropicUnsupported.Length+(set.Count>0?(L.En?" + your ":" + ваши ")+set.Count:"")+(L.En?" (click to edit / recheck)":" (нажмите: изменить / перепроверить)");
    var v=locationVerdict;
    geoRow.Subtitle=!settings.GuardLocation?(L.En?"Location guard is off":"Защита местоположения выключена")
     :v==null?(L.En?"Checking what Anthropic sees…":"Проверяю, что видит Anthropic…")
@@ -318,14 +318,18 @@ namespace AntigravityGeminiDns {
   }
   void EditBlockedCountries(){
    using var f=new Form{Text=L.En?"Blocked countries (ISO codes)":"Запрещённые страны (ISO-коды)",FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,ClientSize=new Size(420,230),BackColor=Theme.Bg,ForeColor=Theme.Text,Font=Theme.FontBody()};
-   var hint=new Label{Text=L.En?"Two-letter country codes, separated by commas. If Anthropic sees any of these, Claude's connections are blocked.":"Двухбуквенные коды стран через запятую. Если Anthropic видит одну из них, соединения Claude блокируются.",Bounds=new Rectangle(12,10,396,36),ForeColor=Theme.Muted};
+   var hint=new Label{Text=L.En?"Your EXTRA blocked countries (two-letter codes, commas). Anthropic's unsupported list ("+string.Join(", ",ClaudeLocationGuard.AnthropicUnsupported)+") is always blocked.":"ВАШИ дополнительные запрещённые страны (коды через запятую). Неподдерживаемые Anthropic ("+string.Join(", ",ClaudeLocationGuard.AnthropicUnsupported)+") блокируются всегда.",Bounds=new Rectangle(12,10,396,36),ForeColor=Theme.Muted};
    var box=new TextBox{Multiline=true,Bounds=new Rectangle(12,50,396,120),Text=string.Join(", ",ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x=>x)),ScrollBars=ScrollBars.Vertical,BackColor=Theme.Raised,ForeColor=Theme.Text,BorderStyle=BorderStyle.FixedSingle};
-   var reset=new Button{Text=L.En?"Defaults":"По умолчанию",Bounds=new Rectangle(12,184,110,30),FlatStyle=FlatStyle.Flat};
+   var reset=new Button{Text=L.En?"Clear":"Очистить",Bounds=new Rectangle(12,184,100,30),FlatStyle=FlatStyle.Flat};
+   var recheck=new Button{Text=L.En?"Recheck now":"Перепроверить",Bounds=new Rectangle(118,184,108,30),FlatStyle=FlatStyle.Flat};
+   recheck.Click+=(_,__)=>{f.DialogResult=DialogResult.Retry;f.Close();};
    var ok=new Button{Text="OK",DialogResult=DialogResult.OK,Bounds=new Rectangle(232,184,84,30),FlatStyle=FlatStyle.Flat};
    var cancel=new Button{Text=L.En?"Cancel":"Отмена",DialogResult=DialogResult.Cancel,Bounds=new Rectangle(324,184,84,30),FlatStyle=FlatStyle.Flat};
-   reset.Click+=(_,__)=>box.Text=string.Join(", ",ClaudeLocationGuard.DefaultBlockedCountries);
-   f.Controls.AddRange(new Control[]{hint,box,reset,ok,cancel});f.AcceptButton=ok;f.CancelButton=cancel;
-   if(f.ShowDialog(this)!=DialogResult.OK)return;
+   reset.Click+=(_,__)=>box.Text="";
+   f.Controls.AddRange(new Control[]{hint,box,reset,recheck,ok,cancel});f.AcceptButton=ok;f.CancelButton=cancel;
+   var dr=f.ShowDialog(this);
+   if(dr==DialogResult.Retry){locationMon.Invalidate();_=CheckClaudeLocationAsync(true);RefreshLocationRow();return;}
+   if(dr!=DialogResult.OK)return;
    settings.BlockedCountries=ClaudeLocationGuard.NormalizeCountries(new[]{box.Text}).OrderBy(x=>x).ToList();
    SaveSettings();
    locationMon.Reset();

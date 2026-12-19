@@ -5,7 +5,7 @@ using System.Linq;
 namespace AntigravityGeminiDns {
  public static partial class OfflineTests {
   static void RunLocationGuardTests() {
-   var blocked=ClaudeLocationGuard.NormalizeCountries(ClaudeLocationGuard.DefaultBlockedCountries);
+   var blocked=ClaudeLocationGuard.EffectiveBlocked(ClaudeLocationGuard.DefaultBlockedCountries);
    var t0=DateTime.UtcNow;
    TraceResult T(string ip,string loc)=>new TraceResult{Ok=true,Ip=ip,Country=loc};
    TraceResult Fail()=>new TraceResult{Ok=false,Error="x: timeout"};
@@ -19,7 +19,16 @@ namespace AntigravityGeminiDns {
    Check(E(T("100.64.1.1","DE")).Code=="LOCATION_LOCAL_IP","location: CGNAT address is blocked");
    Check(E(T("1.2.3.4","T1")).Code=="LOCATION_TOR","location: Tor exit is blocked");
    Check(E(T("1.2.3.4","XX")).Safe,"location: unknown country does not block");
-   Check(E(T("45.1.1.1","DE"),T("46.1.1.1","NL")).Code=="LOCATION_MISMATCH","location: split path between Anthropic hosts is blocked");
+   {var sp=E(T("45.1.1.1","US"),T("46.1.1.1","NL"));Check(sp.Safe&&sp.Code=="LOCATION_OK"&&sp.Reason.Contains("different allowed countries"),"location: hosts in two ALLOWED countries (US/NL) are not blocked, only noted");}
+   Check(!E(T("45.1.1.1","NL"),T("46.1.1.1","RU")).Safe,"location: a host seen in an unsupported country still blocks");
+   {var eb=ClaudeLocationGuard.EffectiveBlocked(new[]{"kz"});Check(eb.Contains("KZ")&&eb.Contains("RU")&&eb.Contains("CN")&&!eb.Contains("NI")&&!eb.Contains("SO")&&!eb.Contains("US")&&ClaudeLocationGuard.AnthropicUnsupported.Length==15,"location: Anthropic's unsupported list is always blocked, user extras added, supported NI/SO allowed");}
+   {string zd=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"agdns-zx-"+Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(System.IO.Path.Combine(zd,"lists"));
+    string lf=System.IO.Path.Combine(zd,"lists","list-exclude-user.txt");System.IO.File.WriteAllText(lf,"mine.example\r\n");System.IO.File.WriteAllText(System.IO.Path.Combine(zd,"lists","ipset-exclude-user.txt"),"203.0.113.113/32\r\n");
+    Zapret.EnsureClaudeExclusions(zd,false);string t1=System.IO.File.ReadAllText(lf);
+    bool again=Zapret.EnsureClaudeExclusions(zd,false);
+    Zapret.EnsureClaudeExclusions(zd,true);string t2=System.IO.File.ReadAllText(lf);
+    Check(t1.Contains("claude.ai")&&t1.Contains("anthropic.com")&&t1.Contains("mine.example")&&!again&&!t2.Contains("claude.ai")&&t2.Contains("mine.example")&&System.IO.File.ReadAllText(System.IO.Path.Combine(zd,"lists","ipset-exclude-user.txt")).Contains("203.0.113.113"),"zapret: Claude block added (user lines kept, idempotent) and removed when zapret is allowed for Claude");
+    try{System.IO.Directory.Delete(zd,true);}catch{}}
    Check(ClaudeLocationGuard.Evaluate(new[]{T("45.1.1.1","DE")},direct,false,"",blocked,t0,403).Code=="LOCATION_REJECTED_BY_ANTHROPIC","location: API 403 from Anthropic is blocked");
    Check(ClaudeLocationGuard.Evaluate(new[]{T("45.1.1.1","DE")},direct,false,"",blocked,t0,401).Safe,"location: API 401 (no key) is the normal answer");
    var unknownDirect=new TraceResult{Ok=true,Ip="45.1.1.1",Country="XX"};
