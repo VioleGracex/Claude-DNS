@@ -75,6 +75,8 @@ namespace AntigravityGeminiDns {
   List<SiteDoctor.HostsEntry> hostsConflicts = new List<SiteDoctor.HostsEntry>();
   object lastSiteCheck;
   bool siteCheckRunning;
+  TgRouteReport tgRoutes; bool tgRoutesBusy;
+  PortReport portScan; bool portScanBusy;
   long lastTgPushTicks;
   static readonly string[] DefaultAiNamespaces = { "claude.ai", "claude.com", "anthropic.com", "gemini.google.com", "googleapis.com" };
   readonly Dictionary<string, object> patchReports = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -912,6 +914,8 @@ namespace AntigravityGeminiDns {
     hostsConflicts = hostsConflicts.Select(h => new { host = h.Host, ip = h.Ip, line = h.Line }).ToArray(),
     siteCheck = lastSiteCheck,
     siteCheckRunning,
+    tgRoutes, tgRoutesBusy,
+    ports = portScan, portsBusy = portScanBusy,
     toast = toastMsg != null ? new { msg = toastMsg, tone = toastTone } : null
    };
    string json = JsonSerializer.Serialize(payload);
@@ -1024,6 +1028,10 @@ namespace AntigravityGeminiDns {
      case "tgproxy:setPort": {
       int port = root.GetProperty("value").GetInt32();
       if (port < 1024 || port > 65535) { PushState("Port must be between 1024 and 65535", "warn"); break; }
+      if (port != settings.TgProxyPort) {
+       var holder = await Task.Run(() => PortUsage.Holder(port));
+       if (holder != null) { PushState($"Port {port} is already used by {holder.process} (pid {holder.pid}){(holder.label != "" ? " — " + holder.label : "")}. Pick another.", "warn"); break; }
+      }
       settings.TgProxyPort = port;
       settings.Save();
       if (tg.IsRunning) { tg.Stop(); await tg.StartAsync(settings); }
@@ -1176,6 +1184,28 @@ namespace AntigravityGeminiDns {
      case "tgproxy:clearLog":
       tg.ClearLog();
       break;
+     case "tgproxy:probe": {
+      if (tgRoutesBusy) break;
+      tgRoutesBusy = true; PushState();
+      try {
+       var logSnap = tg?.LogSnapshot(400) ?? Array.Empty<string>();
+       string worker = TgProxyManager.NormalizeWorkerDomain(settings.TgProxyWorkerDomain);
+       tgRoutes = await Task.Run(() => TgRoutes.ProbeAsync(logSnap, worker, lifeCts.Token));
+       PushLog(tgRoutes.tone == "good" ? "OK" : "INFO", "Telegram routes: " + string.Join(" · ", tgRoutes.rows.Select(r => r.route + " " + (r.ok ? r.tlsMs + " ms" : r.error))));
+      } catch (Exception ex) { PushLog("WARN", "Telegram route check failed: " + ex.Message); }
+      finally { tgRoutesBusy = false; PushState(); }
+      break;
+     }
+     case "ports:scan": {
+      if (portScanBusy) break;
+      portScanBusy = true; PushState();
+      try {
+       int tgPort = settings.TgProxyPort;
+       portScan = await Task.Run(() => PortUsage.Scan(tgPort));
+      } catch (Exception ex) { PushLog("WARN", "Port scan failed: " + ex.Message); }
+      finally { portScanBusy = false; PushState(); }
+      break;
+     }
      case "doctor:checkSite": {
       if (siteCheckRunning) break;
       string q = root.TryGetProperty("query", out var qEl2) ? qEl2.GetString() ?? "" : "";

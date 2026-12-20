@@ -1258,6 +1258,19 @@
             <div id="tgDetail" style="font-size:12px;color:var(--text-muted)"></div>
           </div>
 
+          <div class="panel">
+            <div class="section-head">
+              <div><div class="section-title" style="font-size:14px">Route latency</div>
+              <div class="section-sub">Times the connection to every route the proxy can use. Direct covers DC2/DC4; DC1/3/5 and much media go through Cloudflare. "Works sometimes" or "only messages" usually means the Cloudflare routes fail.</div></div>
+              <button id="tgProbeBtn" class="btn btn-sm btn-primary" onclick="send('tgproxy:probe')">Check routes</button>
+            </div>
+            <div id="tgRouteVerdict" style="display:none;font-size:12.5px"></div>
+            <div id="tgRouteWrap" class="table-wrap" style="display:none"><table class="data-table">
+              <thead><tr><th>Route</th><th>Used for</th><th style="width:80px">TCP</th><th style="width:90px">TLS ready</th><th style="width:170px">Status</th></tr></thead>
+              <tbody id="tgRouteBody"></tbody>
+            </table></div>
+          </div>
+
           <div class="tg-grid">
             <div class="panel">
               <div class="section-title" style="font-size:14px">Connection</div>
@@ -1298,9 +1311,10 @@
               <div class="shield-row">
                 <div>
                   <div style="font-size:13px;font-weight:600">Port</div>
-                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Change it if another proxy (e.g. NetZapret) already uses 1443.</div>
+                  <div id="tgPortSub" style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Change it if another proxy (e.g. NetZapret) already uses 1443.</div>
                 </div>
                 <div class="field-row">
+                  <button class="btn btn-sm" onclick="openPorts()">Busy ports</button>
                   <input id="tgPort" class="num-input" type="number" min="1024" max="65535" />
                   <button class="btn btn-sm" onclick="setTgPort()">Apply</button>
                 </div>
@@ -1696,6 +1710,22 @@
             </div>
           </div>
 
+          <div id="portsPanel" class="panel">
+            <div class="section-head">
+              <div><div class="section-title" style="font-size:14px">Ports in use</div>
+              <div class="section-sub">Which program holds which port — Telegram proxies, NetZapret, v2rayN, Clash, local DNS. Two programs cannot listen on the same port. zapret and GoodbyeDPI hold no port: they filter packets and are listed below the table.</div></div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <label style="font-size:11.5px;color:var(--text-muted);display:flex;gap:5px;align-items:center"><input id="portsAll" type="checkbox" onchange="renderPorts()"> Show Windows services</label>
+                <button id="portsBtn" class="btn btn-sm btn-primary" onclick="send('ports:scan')">Scan</button>
+              </div>
+            </div>
+            <div id="portsWrap" class="table-wrap" style="display:none"><table class="data-table">
+              <thead><tr><th style="width:90px">Port</th><th style="width:60px">Proto</th><th>Program</th><th>What it is</th><th style="width:110px">Listens on</th></tr></thead>
+              <tbody id="portsBody"></tbody>
+            </table></div>
+            <div id="portsFoot" style="font-size:11.5px;color:var(--text-muted)"></div>
+          </div>
+
           <div class="panel">
             <div class="section-title">Safety, Proxy &amp; Window Behavior</div>
             <div class="shield-row">
@@ -1960,6 +1990,7 @@
     if (viewId === 'tg' && state && state.tg) fillConsole($('tgConsole'), state.tg.log || [], true);
     if (viewId === 'adns') send('adns:refresh');
     if (viewId === 'direct') send('direct:refresh');
+    if (viewId === 'settings' || viewId === 'tg') send('ports:scan');
     if ((viewId === 'bench' || viewId === 'detail') && state && (!state.smartCat || state.smartCat.stale) && !catAsked) { catAsked = true; send('cat:refresh'); }
     if (viewId === 'bench') setTimeout(() => { if (!$('doctorInput').value) $('doctorInput').focus(); }, 0);
   }
@@ -2962,8 +2993,59 @@
       </div>`;
   }
 
+  function msCell(v) {
+    if (v == null || v < 0) return '<span style="color:var(--text-muted)">—</span>';
+    const c = v < 200 ? 'var(--good)' : v < 500 ? 'var(--info)' : 'var(--warn)';
+    return `<span class="mono" style="color:${c}">${v} ms</span>`;
+  }
+  function renderTgRoutes() {
+    const busy = !!state.tgRoutesBusy, r = state.tgRoutes;
+    const btn = $('tgProbeBtn');
+    btn.disabled = busy;
+    btn.innerHTML = busy ? '<span class="spinner"></span> Checking…' : (r ? 'Check again' : 'Check routes');
+    $('tgRouteWrap').style.display = r ? '' : 'none';
+    $('tgRouteVerdict').style.display = r ? '' : 'none';
+    if (!r) return;
+    const tone = { good: 'var(--good)', warn: 'var(--warn)', info: 'var(--info)' }[r.tone] || 'var(--text-muted)';
+    $('tgRouteVerdict').innerHTML = `<span style="color:${tone};font-weight:600">${esc(r.verdict)}</span> <span style="color:var(--text-muted)">· ${esc(r.time)}</span>`;
+    $('tgRouteBody').innerHTML = (r.rows || []).map(x => `<tr>
+      <td>${esc(x.route)}</td><td style="color:var(--text-muted)">${esc(x.usedFor)}</td>
+      <td>${msCell(x.tcpMs)}</td><td>${msCell(x.ok ? x.tlsMs : -1)}</td>
+      <td>${x.ok ? '<span class="pill good"><span class="pill-dot"></span>OK</span>' : `<span class="pill warn"><span class="pill-dot"></span>${esc(x.error || 'Failed')}</span>`}</td></tr>`).join('');
+  }
+  function openPorts() {
+    setView('settings');
+    setTimeout(() => { const el = $('portsPanel'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  }
+  function renderPorts() {
+    const busy = !!state.portsBusy, r = state.ports;
+    const btn = $('portsBtn');
+    btn.disabled = busy;
+    btn.innerHTML = busy ? '<span class="spinner"></span> Scanning…' : (r ? 'Scan again' : 'Scan');
+    $('portsWrap').style.display = r ? '' : 'none';
+    if (!r) { $('portsFoot').textContent = ''; return; }
+    const all = $('portsAll').checked;
+    const rows = (r.rows || []).filter(x => all || x.group !== 'windows');
+    const G = { ours: 'good', proxy: 'info', dns: 'info' };
+    $('portsBody').innerHTML = rows.map(x => `<tr>
+      <td class="mono">${x.port}</td><td style="color:var(--text-muted)">${esc(x.proto)}</td>
+      <td>${esc(x.process)} <span style="color:var(--text-muted);font-size:11px">pid ${x.pid}</span></td>
+      <td>${x.label ? (G[x.group] ? `<span class="pill ${G[x.group]}"><span class="pill-dot"></span>${esc(x.label)}</span>` : esc(x.label)) : ''}</td>
+      <td style="color:var(--text-muted)">${esc(x.bind === 'all' ? 'all networks' : x.bind)}</td></tr>`).join('');
+    const hidden = (r.rows || []).length - rows.length;
+    const f = r.filters || [];
+    $('portsFoot').textContent = (f.length ? 'Packet filters running (no port): ' + f.join(', ') + '.' : 'No packet filter (zapret / GoodbyeDPI) is running.')
+      + (hidden > 0 ? ` ${hidden} Windows service port(s) hidden.` : '') + ` Scanned ${r.time}.`;
+    // Telegram Port field: say who holds the chosen port
+    if (state.tg) {
+      const h = (r.rows || []).find(x => x.proto === 'TCP' && x.port === state.tg.port && x.group !== 'ours');
+      $('tgPortSub').textContent = h ? `Port ${state.tg.port} is also held by ${h.process}${h.label ? ' (' + h.label + ')' : ''} — pick another.` : 'Change it if another proxy (e.g. NetZapret) already uses 1443.';
+      $('tgPortSub').style.color = h ? 'var(--warn)' : 'var(--text-muted)';
+    }
+  }
+
   function renderV18() {
-    renderTg();
+    renderTg(); renderTgRoutes(); renderPorts();
     renderZapret(); renderAdns(); renderDirect(); renderCat(); renderSub(); renderLive(); renderBest();
     renderPub();
     renderDoctor();
@@ -3263,7 +3345,15 @@
     'A free *.workers.dev tunnel you deploy yourself: a private route when the public Cloudflare domains are slow or blocked.': 'Бесплатный туннель *.workers.dev, который вы разворачиваете сами: личный маршрут, когда публичные домены Cloudflare медленные или заблокированы.',
     'Change it if another proxy (e.g. NetZapret) already uses 1443.': 'Смените, если порт 1443 уже занят другим прокси (например NetZapret).', 'Proxy secret': 'Секрет прокси', 'New secret': 'Новый секрет',
     'Stored locally and hidden in logs. Regenerate if a link leaked — reconnect Telegram afterwards.': 'Хранится локально и скрыт в журналах. Сгенерируйте заново, если ссылка утекла, — затем переподключите Telegram.',
-    'Proxy log': 'Журнал прокси', 'Proxy engine not installed': 'Движок прокси не установлен', 'Engine missing': 'Нет движка', 'Import found copy': 'Импорт найденной копии',
+    'Proxy log': 'Журнал прокси',
+    'Route latency': 'Задержка маршрутов', 'Check routes': 'Проверить маршруты', 'Check again': 'Проверить снова',
+    'Times the connection to every route the proxy can use. Direct covers DC2/DC4; DC1/3/5 and much media go through Cloudflare. "Works sometimes" or "only messages" usually means the Cloudflare routes fail.': 'Замеряет соединение с каждым маршрутом прокси. Напрямую идут DC2/DC4; DC1/3/5 и многие медиа — через Cloudflare. «Работает через раз» или «только сообщения» обычно значит, что маршруты Cloudflare не проходят.',
+    'Used for': 'Для чего', 'TLS ready': 'TLS готов', 'Status': 'Статус',
+    'Busy ports': 'Занятые порты', 'Ports in use': 'Занятые порты', 'Scan': 'Сканировать', 'Scan again': 'Сканировать снова', 'Scanning…': 'Сканирование…',
+    'Show Windows services': 'Показать службы Windows', 'Proto': 'Протокол', 'Program': 'Программа', 'What it is': 'Что это', 'Listens on': 'Слушает',
+    'all networks': 'все сети', 'localhost': 'только этот ПК',
+    'Which program holds which port — Telegram proxies, NetZapret, v2rayN, Clash, local DNS. Two programs cannot listen on the same port. zapret and GoodbyeDPI hold no port: they filter packets and are listed below the table.': 'Какая программа держит какой порт — прокси Telegram, NetZapret, v2rayN, Clash, локальный DNS. Две программы не могут слушать один порт. zapret и GoodbyeDPI портов не занимают: они фильтруют пакеты и указаны под таблицей.',
+    'Chats and media on DC2': 'Чаты и медиа на DC2', 'Chats and media on DC4': 'Чаты и медиа на DC4', 'DC1/3/5, fallback for all': 'DC1/3/5, запасной для всех', 'Your private route': 'Ваш личный маршрут', 'Proxy engine not installed': 'Движок прокси не установлен', 'Engine missing': 'Нет движка', 'Import found copy': 'Импорт найденной копии',
     'AI DNS uses tg-ws-proxy-rs (MIT). Import it from a local NetZapret folder or pick tg-ws-proxy.exe.': 'AI DNS использует tg-ws-proxy-rs (MIT). Импортируйте из папки NetZapret или выберите tg-ws-proxy.exe.',
     'Keep AI DNS running (tray is fine). Closing AI DNS stops the proxy; Telegram then falls back to a direct connection.': 'Держите AI DNS запущенным (можно в трее). Закрытие AI DNS останавливает прокси; Telegram вернётся к прямому подключению.',
     'Turn the proxy on.': 'Включите прокси.', 'Press': 'Нажмите', 'Click': 'Нажмите', '— Telegram Desktop opens and asks to add the proxy. Confirm.': '— откроется Telegram Desktop и предложит добавить прокси. Подтвердите.',
