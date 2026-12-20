@@ -338,6 +338,9 @@ namespace AntigravityGeminiDns {
      case "test":     // test <ytMode> <gameMode> [strategy…]
       (ok, detail) = Test(Arg(args, 3), Arg(args, 4), args.Skip(5).ToArray());
       break;
+     case "netrepair":   // netrepair <quick|setdns|deep> [arg]
+      (ok, detail) = NetRepair.Elevated(Arg(args, 3), Arg(args, 4));
+      break;
      case "adapterdns":  // adapterdns <ifIndex> <primary|dhcp> [alternate]
       (ok, detail) = AdapterDns.ElevatedSet(Arg(args, 3), Arg(args, 4), Arg(args, 5));
       break;

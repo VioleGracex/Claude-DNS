@@ -77,6 +77,7 @@ namespace AntigravityGeminiDns {
   bool siteCheckRunning;
   TgRouteReport tgRoutes; bool tgRoutesBusy;
   PortReport portScan; bool portScanBusy;
+  NetReport netReport; string netBusy = "";
   long lastTgPushTicks;
   static readonly string[] DefaultAiNamespaces = { "claude.ai", "claude.com", "anthropic.com", "gemini.google.com", "googleapis.com" };
   readonly Dictionary<string, object> patchReports = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -916,6 +917,7 @@ namespace AntigravityGeminiDns {
     siteCheckRunning,
     tgRoutes, tgRoutesBusy,
     ports = portScan, portsBusy = portScanBusy,
+    net = netReport, netBusy,
     toast = toastMsg != null ? new { msg = toastMsg, tone = toastTone } : null
    };
    string json = JsonSerializer.Serialize(payload);
@@ -1194,6 +1196,68 @@ namespace AntigravityGeminiDns {
        PushLog(tgRoutes.tone == "good" ? "OK" : "INFO", "Telegram routes: " + string.Join(" · ", tgRoutes.rows.Select(r => r.route + " " + (r.ok ? r.tlsMs + " ms" : r.error))));
       } catch (Exception ex) { PushLog("WARN", "Telegram route check failed: " + ex.Message); }
       finally { tgRoutesBusy = false; PushState(); }
+      break;
+     }
+     case "net:check": {
+      if (netBusy != "") break;
+      netBusy = "check"; PushState();
+      try { netReport = await Task.Run(() => NetRepair.CheckAsync(bridgeActive, lifeCts.Token)); PushLog(netReport.online ? "OK" : "WARN", "Internet check: " + netReport.verdict); }
+      catch (Exception ex) { PushLog("WARN", "Internet check failed: " + ex.Message); }
+      finally { netBusy = ""; PushState(); }
+      break;
+     }
+     case "net:quick": {
+      if (netBusy != "") break;
+      netBusy = "quick"; PushState("Repairing — approve the admin prompt…");
+      var steps = new List<string>();
+      try {
+       var before = netReport ?? await Task.Run(() => NetRepair.CheckAsync(bridgeActive, lifeCts.Token));
+       if (bridgeActive) { await ApplyBridgeAsync(false); steps.Add(bridgeActive ? "Could not turn the bridge off" : "Turned the AI DNS bridge off (its rules removed)"); }
+       var (args, userSteps) = NetRepair.PrepareQuick(before);
+       steps.AddRange(userSteps);
+       var (ok, d) = await Zapret.RunElevatedAsync(args, null, lifeCts.Token);
+       steps.AddRange(ok ? d.Split("; ") : new[] { "Admin part skipped: " + d });
+       foreach (var s in steps) PushLog("INFO", "Repair: " + s);
+       await Task.Delay(1500);   // let DHCP/DNS settle before checking again
+       netReport = await Task.Run(() => NetRepair.CheckAsync(bridgeActive, lifeCts.Token));
+       netReport.steps = steps;
+       PushState(netReport.online ? "Repair done — internet works" : "Repair done, still offline — see the checks", netReport.online ? "good" : "warn");
+      } catch (Exception ex) { PushLog("WARN", "Repair failed: " + ex.Message); PushState("Repair failed: " + ex.Message, "warn"); }
+      finally { netBusy = ""; PushState(); }
+      break;
+     }
+     case "net:undo": {
+      if (netBusy != "") break;
+      netBusy = "undo"; PushState("Undoing the repair — approve the admin prompt if asked…");
+      try {
+       var (ok, d) = await Task.Run(() => NetRepair.Undo(a => Zapret.RunElevatedAsync(a, null, lifeCts.Token).GetAwaiter().GetResult()));
+       PushLog(ok ? "OK" : "WARN", d);
+       netReport = await Task.Run(() => NetRepair.CheckAsync(bridgeActive, lifeCts.Token));
+       PushState(d, ok ? "good" : "warn");
+      } catch (Exception ex) { PushState("Undo failed: " + ex.Message, "warn"); }
+      finally { netBusy = ""; PushState(); }
+      break;
+     }
+     case "net:deep": {
+      if (netBusy != "") break;
+      netBusy = "deep"; PushState("Resetting the network stack — approve the admin prompt…");
+      try {
+       var (ok, d) = await Zapret.RunElevatedAsync(new[] { "netrepair", "deep" }, null, lifeCts.Token);
+       PushLog(ok ? "OK" : "WARN", "Deep repair: " + d);
+       if (netReport != null) { netReport.rebootNeeded = ok; netReport.steps = new List<string> { d }; }
+       else netReport = new NetReport { time = DateTime.Now.ToString("HH:mm:ss"), rebootNeeded = ok, verdict = d, tone = ok ? "info" : "warn", steps = new List<string> { d } };
+       PushState(d, ok ? "info" : "warn");
+      } catch (Exception ex) { PushState("Deep repair failed: " + ex.Message, "warn"); }
+      finally { netBusy = ""; PushState(); }
+      break;
+     }
+     case "net:reboot":
+      try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5 /c \"AI DNS: finishing the network reset\"") { CreateNoWindow = true, UseShellExecute = false }); PushState("Restarting in 5 seconds…", "info"); }
+      catch (Exception ex) { PushState("Could not restart: " + ex.Message, "warn"); }
+      break;
+     case "net:browser": {
+      string url = root.TryGetProperty("url", out var uEl) ? uEl.GetString() ?? "" : "";
+      if (url == "chrome://net-internals/#dns" || url == "about:networking#dns") { try { Clipboard.SetText(url); PushState("Copied " + url + " — paste it into the address bar", "good"); } catch { } }
       break;
      }
      case "ports:scan": {

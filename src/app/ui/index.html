@@ -1484,6 +1484,29 @@
         </section>
 
         <section id="view-vpn" class="view">
+          <div id="netPanel" class="panel">
+            <div class="section-head" style="flex-wrap:wrap">
+              <div><div class="section-title" style="font-size:14px">Repair internet</div>
+              <div class="section-sub">Internet broken after turning off a VPN, the bridge or a hand-set DNS? Usually something was left behind: a system proxy pointing at a closed app, a fixed DNS that no longer answers, a dead VPN adapter. Check first, then Quick repair fixes only what is broken and saves a snapshot you can undo.</div></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button id="netCheckBtn" class="btn btn-sm" onclick="send('net:check')">Check</button>
+                <button id="netQuickBtn" class="btn btn-sm btn-primary" onclick="send('net:quick')">Quick repair</button>
+                <button id="netUndoBtn" class="btn btn-sm" style="display:none" onclick="send('net:undo')">Undo repair</button>
+                <button id="netDeepBtn" class="btn btn-sm" onclick="deepRepair()">Deep repair…</button>
+              </div>
+            </div>
+            <div id="netVerdict" style="display:none"></div>
+            <div id="netChecks" class="table-wrap" style="display:none"><table class="data-table"><tbody id="netBody"></tbody></table></div>
+            <div id="netSteps" style="display:none;font-size:12px;color:var(--text-muted)"></div>
+            <div id="netReboot" class="shield-row" style="display:none;border-color:var(--warn-border)">
+              <div><div style="font-size:13px;font-weight:600">Restart needed</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">The network reset finishes after a restart. Save your work first.</div></div>
+              <button class="btn btn-sm btn-warn" onclick="if(confirm('Restart the PC in 5 seconds?'))send('net:reboot')">Restart now</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-muted)">Browser still shows old errors? Browsers keep their own DNS cache.
+              Chrome / Edge / Brave / Yandex: open <a href="#" onclick="send('net:browser',{url:'chrome://net-internals/#dns'});return false" class="mono">chrome://net-internals/#dns</a> → Clear host cache, then the <b>Sockets</b> tab → Flush socket pools.
+              Firefox: <a href="#" onclick="send('net:browser',{url:'about:networking#dns'});return false" class="mono">about:networking#dns</a> → Clear DNS Cache. If the browser's Secure DNS is set to a custom provider, set it back to default. Click a link to copy it.</div>
+          </div>
+
           <div class="panel">
             <div class="tg-hero">
               <div id="vpOrb" class="tg-orb zp-orb">
@@ -1991,6 +2014,7 @@
     if (viewId === 'adns') send('adns:refresh');
     if (viewId === 'direct') send('direct:refresh');
     if (viewId === 'settings' || viewId === 'tg') send('ports:scan');
+    if (viewId === 'vpn' && state && !state.net && !state.netBusy) send('net:check');
     if ((viewId === 'bench' || viewId === 'detail') && state && (!state.smartCat || state.smartCat.stale) && !catAsked) { catAsked = true; send('cat:refresh'); }
     if (viewId === 'bench') setTimeout(() => { if (!$('doctorInput').value) $('doctorInput').focus(); }, 0);
   }
@@ -3013,6 +3037,33 @@
       <td>${msCell(x.tcpMs)}</td><td>${msCell(x.ok ? x.tlsMs : -1)}</td>
       <td>${x.ok ? '<span class="pill good"><span class="pill-dot"></span>OK</span>' : `<span class="pill warn"><span class="pill-dot"></span>${esc(x.error || 'Failed')}</span>`}</td></tr>`).join('');
   }
+  function deepRepair() {
+    if (!confirm('Deep repair resets Winsock and the TCP/IP stack (netsh winsock reset, netsh int ip reset).\n\nIt needs a restart, and some VPN apps must be reinstalled or reconnected afterwards. Use it only if Quick repair did not help.\n\nContinue?')) return;
+    send('net:deep');
+  }
+  function renderNet() {
+    const b = state.netBusy || '', r = state.net;
+    const spin = t => '<span class="spinner"></span> ' + t;
+    $('netCheckBtn').disabled = $('netQuickBtn').disabled = $('netDeepBtn').disabled = $('netUndoBtn').disabled = !!b;
+    $('netCheckBtn').innerHTML = b === 'check' ? spin('Checking…') : (r ? 'Check again' : 'Check');
+    $('netQuickBtn').innerHTML = b === 'quick' ? spin('Repairing…') : 'Quick repair';
+    $('netDeepBtn').innerHTML = b === 'deep' ? spin('Resetting…') : 'Deep repair…';
+    $('netUndoBtn').innerHTML = b === 'undo' ? spin('Undoing…') : 'Undo repair';
+    $('netUndoBtn').style.display = r && r.canUndo ? '' : 'none';
+    if (r && r.canUndo) $('netUndoBtn').title = 'Restore what the repair changed on ' + r.undoTime;
+    $('netVerdict').style.display = r ? '' : 'none';
+    $('netChecks').style.display = r && (r.checks || []).length ? '' : 'none';
+    $('netReboot').style.display = r && r.rebootNeeded ? 'flex' : 'none';
+    const steps = (r && r.steps) || [];
+    $('netSteps').style.display = steps.length ? '' : 'none';
+    $('netSteps').innerHTML = steps.length ? '<b>Last repair:</b> ' + steps.map(esc).join(' · ') : '';
+    if (!r) return;
+    $('netVerdict').innerHTML = `<div class="verdict ${esc(r.tone)}"><div style="min-width:0"><div class="verdict-title">${esc(r.verdict)}</div><div class="verdict-sub">Checked ${esc(r.time)}</div></div></div>`;
+    const P = { good: ['good', 'OK'], warn: ['warn', 'Problem'], info: ['info', 'Note'], muted: ['muted', '—'] };
+    $('netBody').innerHTML = (r.checks || []).map(c => { const p = P[c.tone] || P.muted; return `<tr>
+      <td style="width:190px;font-weight:600">${esc(c.title)}</td><td style="color:var(--text-muted)">${esc(c.detail)}</td>
+      <td style="width:100px"><span class="pill ${p[0]}"><span class="pill-dot"></span>${p[1]}</span></td></tr>`; }).join('');
+  }
   function openPorts() {
     setView('settings');
     setTimeout(() => { const el = $('portsPanel'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
@@ -3045,7 +3096,7 @@
   }
 
   function renderV18() {
-    renderTg(); renderTgRoutes(); renderPorts();
+    renderTg(); renderTgRoutes(); renderPorts(); renderNet();
     renderZapret(); renderAdns(); renderDirect(); renderCat(); renderSub(); renderLive(); renderBest();
     renderPub();
     renderDoctor();
@@ -3346,6 +3397,11 @@
     'Change it if another proxy (e.g. NetZapret) already uses 1443.': 'Смените, если порт 1443 уже занят другим прокси (например NetZapret).', 'Proxy secret': 'Секрет прокси', 'New secret': 'Новый секрет',
     'Stored locally and hidden in logs. Regenerate if a link leaked — reconnect Telegram afterwards.': 'Хранится локально и скрыт в журналах. Сгенерируйте заново, если ссылка утекла, — затем переподключите Telegram.',
     'Proxy log': 'Журнал прокси',
+    'Repair internet': 'Починить интернет', 'Check': 'Проверить', 'Quick repair': 'Быстрая починка', 'Undo repair': 'Отменить починку', 'Deep repair…': 'Глубокая починка…',
+    'Repairing…': 'Починка…', 'Resetting…': 'Сброс…', 'Undoing…': 'Отмена…', 'Restart needed': 'Нужна перезагрузка', 'Restart now': 'Перезагрузить', 'Last repair:': 'Последняя починка:',
+    'Internet broken after turning off a VPN, the bridge or a hand-set DNS? Usually something was left behind: a system proxy pointing at a closed app, a fixed DNS that no longer answers, a dead VPN adapter. Check first, then Quick repair fixes only what is broken and saves a snapshot you can undo.': 'Интернет сломался после отключения VPN, моста или ручного DNS? Обычно что-то осталось: системный прокси на закрытое приложение, фиксированный DNS, который не отвечает, мёртвый VPN-адаптер. Сначала проверка, затем «Быстрая починка» исправит только сломанное и сохранит снимок для отмены.',
+    'The network reset finishes after a restart. Save your work first.': 'Сброс сети завершится после перезагрузки. Сначала сохраните работу.',
+    'Websites': 'Сайты', 'System proxy': 'Системный прокси', 'AI DNS bridge': 'Мост AI DNS', 'Network': 'Сеть', 'Internet works.': 'Интернет работает.', 'Problem': 'Проблема', 'Note': 'Заметка',
     'Route latency': 'Задержка маршрутов', 'Check routes': 'Проверить маршруты', 'Check again': 'Проверить снова',
     'Times the connection to every route the proxy can use. Direct covers DC2/DC4; DC1/3/5 and much media go through Cloudflare. "Works sometimes" or "only messages" usually means the Cloudflare routes fail.': 'Замеряет соединение с каждым маршрутом прокси. Напрямую идут DC2/DC4; DC1/3/5 и многие медиа — через Cloudflare. «Работает через раз» или «только сообщения» обычно значит, что маршруты Cloudflare не проходят.',
     'Used for': 'Для чего', 'TLS ready': 'TLS готов', 'Status': 'Статус',
