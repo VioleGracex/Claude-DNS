@@ -76,6 +76,8 @@ namespace AntigravityGeminiDns {
   public int ZapretVpnRevive = 0;               // 0 = off, else igareck Golden strategy 1..45 as a catch-all TLS layer
   public string ZapretGameFilter = "off";       // off / all / tcp / udp
   public bool PublicNodesAcknowledged;          // user accepted the risk of free public VPN servers
+  public bool ZapretPopularSites = true;         // zapret also opens the built-in list: social networks, itch.io, news…
+  public string ZapretSites = "";               // the user's own blocked sites on top of it
   public bool ZapretForClaude = false;          // fallback: let zapret's DPI bypass also carry Claude/Anthropic (default: Claude is excluded)
   public bool ZapretAutostart = true;           // service starts with Windows
   // The Telegram proxy secret is stored encrypted for this Windows user (DPAPI). Files from before 2.2.2 kept it in plain text

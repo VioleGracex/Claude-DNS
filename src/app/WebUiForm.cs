@@ -424,7 +424,7 @@ namespace AntigravityGeminiDns {
    bool pending = st.Running && (st.Strategy != sel || st.YtMode != settings.ZapretYtMode || st.GameMode != settings.ZapretGameFilter || st.Vpn != settings.ZapretVpnRevive);
    return new {
     packOk = st.PackOk, version = Zapret.Version, installed = st.Installed, serviceExists = st.ServiceExists, running = st.Running, state = st.State,
-    autostart = settings.ZapretAutostart, forClaude = settings.ZapretForClaude, current = st.Strategy, selected = sel, pending,
+    autostart = settings.ZapretAutostart, forClaude = settings.ZapretForClaude, sites = settings.ZapretSites ?? "", popularSites = settings.ZapretPopularSites, popularCount = Zapret.CheckableSites(Zapret.DefaultSites).Length, popularNames = string.Join(", ", Zapret.CheckableSites(Zapret.DefaultSites)), sitesSaved = !st.Installed || Zapret.InstalledSites().SequenceEqual(ZapretSiteList()), siteCheck = zapretSiteCheck.Select(x => new { site = x.Site, ok = x.Ok }).ToArray(), current = st.Strategy, selected = sel, pending,
     ytMode = settings.ZapretYtMode, gameMode = settings.ZapretGameFilter, appliedYt = st.YtMode, appliedGame = st.GameMode,
     vpn = settings.ZapretVpnRevive, appliedVpn = st.Vpn,
     vpnStrategies = Zapret.VpnStrategies().Select(v => new { id = v.Id, name = v.Name }).ToArray(),
@@ -445,6 +445,22 @@ namespace AntigravityGeminiDns {
   }
 
   // one zapret action at a time; elevated ones run hidden ("AiDns.exe --zapret …") behind a single UAC prompt
+  // What the helper gets: the token keeps the command line short; ParseSites expands it.
+  string ZapretSitesArg() => string.Join(",", (settings.ZapretPopularSites ? new[] { Zapret.PopularToken } : Array.Empty<string>()).Concat(Zapret.ParseSites(settings.ZapretSites)));
+  string[] ZapretSiteList() => Zapret.ParseSites(ZapretSitesArg());
+  List<(string Site, bool Ok)> zapretSiteCheck = new List<(string Site, bool Ok)>();
+  async Task CheckZapretSitesAsync() {
+   if (zapretOp != "") return;
+   zapretOp = "sitecheck"; PushState("Checking whether the sites open…");
+   try { zapretSiteCheck = await Zapret.CheckSitesAsync(ZapretSiteList()); }
+   catch (Exception ex) { PushLog("WARN", "zapret sites: " + ex.Message); }
+   finally { zapretOp = ""; }
+   var bad = zapretSiteCheck.Where(x => !x.Ok).Select(x => x.Site).ToList();
+   string msg = zapretSiteCheck.Count == 0 ? "No sites to check" : bad.Count == 0 ? "All extra sites open" : $"{zapretSiteCheck.Count - bad.Count} of {zapretSiteCheck.Count} sites open. Still blocked: " + string.Join(", ", bad.Take(6)) + (bad.Count > 6 ? "…" : "") + " — try Test all and the best strategy; if none opens them, the provider blocks their addresses and only a VPN helps";
+   PushLog(bad.Count == 0 ? "OK" : "WARN", "zapret sites: " + msg);
+   PushState(msg, bad.Count == 0 ? "good" : "warn");
+  }
+
   async Task ZapretActionAsync(string op, string busyText, Func<Task<(bool Ok, string Detail)>> act) {
    if (zapretOp != "") return;
    zapretOp = op;
@@ -459,7 +475,7 @@ namespace AntigravityGeminiDns {
   }
 
   Task<(bool Ok, string Detail)> ZapretApply(string name) =>
-   Zapret.RunElevatedAsync(new[] { "apply", name, settings.ZapretYtMode, settings.ZapretGameFilter, settings.ZapretAutostart ? "1" : "0", settings.ZapretVpnRevive.ToString(), settings.ZapretForClaude ? "1" : "0" });
+   Zapret.RunElevatedAsync(new[] { "apply", name, settings.ZapretYtMode, settings.ZapretGameFilter, settings.ZapretAutostart ? "1" : "0", settings.ZapretVpnRevive.ToString(), settings.ZapretForClaude ? "1" : "0", ZapretSitesArg() });
 
     object BuildTgState() {
    if (tg == null) return null;
@@ -1121,6 +1137,18 @@ namespace AntigravityGeminiDns {
        settings.ZapretVpnRevive = v; settings.Save();
        PushState(zapretStatus.Running ? "VPN revive saved — press Apply to use it" : (v == 0 ? "VPN revive off" : $"VPN revive #{v} will be used on the next Start"));
       }
+      break;
+     }
+     case "zapret:sites": {
+      if (root.TryGetProperty("popular", out var pop)) settings.ZapretPopularSites = pop.GetBoolean();
+      if (root.TryGetProperty("value", out var sv)) settings.ZapretSites = string.Join(", ", Zapret.ParseSites((sv.GetString() ?? "").Replace(Zapret.PopularToken, "")).Except(Zapret.DefaultSites));
+      settings.Save();
+      var sites = ZapretSiteList();
+      zapretSiteCheck.Clear();
+      if (!zapretStatus.Installed) { PushState("Sites saved — press Start to use them", "good"); break; }
+      if (!Zapret.InstalledSites().SequenceEqual(sites))
+       await ZapretActionAsync("sites", "Adding the sites to zapret — approve the admin prompt…", () => Zapret.RunElevatedAsync(new[] { "sites", ZapretSitesArg() }));
+      if (Zapret.InstalledSites().SequenceEqual(sites)) await CheckZapretSitesAsync();
       break;
      }
      case "zapret:setClaude": {

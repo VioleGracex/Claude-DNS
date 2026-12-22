@@ -310,9 +310,16 @@ namespace AntigravityGeminiDns {
     Directory.CreateDirectory(DataDir);
     string verb = args.Length > 2 ? args[2] : "";
     switch (verb) {
-     case "apply":   // apply <strategy> <ytMode> <gameMode> <autostart 0|1> [vpnRevive 0|1..45] [claude 0|1]
+     case "apply":   // apply <strategy> <ytMode> <gameMode> <autostart 0|1> [vpnRevive 0|1..45] [claude 0|1] [sites csv]
       if (args.Length > 8) SetClaudeMode(Arg(args, 8) == "1");
+      if (args.Length > 9) { EnsureInstalled(); SetSites(ParseSites(Arg(args, 9))); }
       (ok, detail) = Apply(Arg(args, 3), Arg(args, 4), Arg(args, 5), Arg(args, 6) == "1", int.TryParse(Arg(args, 7), out int vr) ? vr : 0);
+      break;
+     case "sites":    // sites <csv>: extra blocked sites; winws2 restarts to read the new list
+      EnsureInstalled();
+      { var sites = ParseSites(Arg(args, 3)); bool changed = SetSites(sites);
+        ok = !changed || Scm.State(ServiceName, out _) != Scm.RUNNING || ElevatedStartStop(true);
+        detail = ok ? $"zapret now covers {sites.Length} extra site(s)" : "The site list was saved, but zapret did not restart"; }
       break;
      case "claude":   // claude <0|1>: 1 = zapret also handles Claude (fallback), 0 = Claude is excluded
       SetClaudeMode(Arg(args, 3) == "1");
@@ -439,6 +446,76 @@ namespace AntigravityGeminiDns {
    return (true, $"zapret running: {strategy}" + (vpn > 0 ? $" + VPN revive #{vpn}" : ""));
   }
 
+  // Extra sites the provider blocks by DPI (TCP opens, the TLS handshake is dropped). The bundled list covers only Discord,
+  // YouTube and Cloudflare, so these go into list-general-user.txt as a marked block. Subdomains are matched by zapret itself.
+  // Checked from a Russian line on 2026-12-22 (TLS dropped), plus social networks that are restricted off and on.
+  // Not here: Telegram, whose addresses are blocked (no TCP at all), which zapret cannot fix.
+  internal static readonly string[] DefaultSites = {
+   // social networks and messengers
+   "facebook.com", "instagram.com", "x.com", "linkedin.com", "itch.io", "whatsapp.com", "threads.com", "snapchat.com",
+   "threads.net", "messenger.com", "bsky.app", "bsky.social", "bsky.network", "quora.com", "tiktok.com", "reddit.com", "pinterest.com", "tumblr.com",
+   "viber.com", "signal.org", "line.me",
+   // creators, media, games
+   "patreon.com", "deviantart.com", "artstation.com", "medium.com", "substack.com", "soundcloud.com", "spotify.com", "dailymotion.com",
+   "wattpad.com", "archiveofourown.org", "myanimelist.net", "goodreads.com", "roblox.com", "playstation.com", "chess.com",
+   // news
+   "bbc.com", "bbc.co.uk", "dw.com", "euronews.com", "voanews.com", "rferl.org", "svoboda.org", "currenttime.tv", "meduza.io", "novayagazeta.eu", "theins.ru", "tvrain.tv",
+   // tools
+   "proton.me", "torproject.org", "grammarly.com", "canva.com", "notion.so", "notion.com", "speedtest.net",
+   // their asset, API and redirect domains (HelperSites)
+   "fbcdn.net", "facebook.net", "fb.com", "cdninstagram.com", "twitter.com", "twimg.com", "t.co", "licdn.com", "itch.zone", "whatsapp.net", "wa.me",
+   "sc-cdn.net", "snap.com", "quoracdn.net", "tiktokcdn.com", "tiktokv.com", "ttwstatic.com", "redd.it", "redditstatic.com", "redditmedia.com", "pinimg.com",
+   "patreonusercontent.com", "deviantart.net", "wixmp.com", "substackcdn.com", "sndcdn.com", "scdn.co", "spotifycdn.com", "dmcdn.net", "rbxcdn.com", "bbci.co.uk", "ooklaserver.net"
+  };
+  // listed for zapret, but opening them directly proves nothing
+  static readonly HashSet<string> HelperSites = new(DefaultSites.SkipWhile(d => d != "fbcdn.net").Concat(new[] { "bsky.social", "bsky.network", "threads.net", "notion.com" }), StringComparer.OrdinalIgnoreCase);
+  internal const string PopularToken = "@popular";   // stands for DefaultSites in the helper's arguments and in settings
+  const string SitesBegin = "# AI DNS sites - begin", SitesEnd = "# AI DNS sites - end";
+  internal static string[] ParseSites(string text) {
+   var list = new List<string>();
+   foreach (var raw in (text ?? "").Split(new[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+    if (raw == PopularToken) { list.AddRange(DefaultSites.Where(d => !list.Contains(d))); continue; }
+    string h = SiteDoctor.NormalizeHost(raw);
+    if (h.StartsWith("www.")) h = h.Substring(4);
+    if (h.Length > 253 || !Regex.IsMatch(h, @"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$")) continue;
+    if (ClaudeHosts.Any(c => h == c || h.EndsWith("." + c))) continue;   // Claude has its own switch
+    if (!list.Contains(h)) list.Add(h);
+    if (list.Count >= 400) break;
+   }
+   return list.ToArray();
+  }
+  static string SitesFile(string dir) => Path.Combine(dir ?? InstallDir, "lists", "list-general-user.txt");
+  internal static bool SetSites(string[] sites, string dir = null) => SetMarkedBlock(SitesFile(dir), SitesBegin, SitesEnd, sites, "domain.example.abc");
+  // What the installed zapret really has (readable without admin).
+  internal static string[] InstalledSites(string dir = null) {
+   var list = new List<string>(); bool inside = false;
+   try {
+    foreach (var l in File.ReadAllLines(SitesFile(dir))) {
+     if (l.Trim() == SitesBegin) inside = true;
+     else if (l.Trim() == SitesEnd) inside = false;
+     else if (inside && l.Trim() != "") list.Add(l.Trim());
+    }
+   } catch { }
+   return list.ToArray();
+  }
+  internal static string[] CheckableSites(IEnumerable<string> sites) => sites.Where(s => !HelperSites.Contains(s)).Take(80).ToArray();
+  // For the strategy test (3 probes each, every strategy): the user's own sites and the biggest built-in ones.
+  static IEnumerable<string> StrategyTestSites() {
+   var all = CheckableSites(InstalledSites());
+   return all.Except(DefaultSites).Take(8).Concat(all.Intersect(DefaultSites).Take(8));
+  }
+  // www. when it exists: that is the name browsers end up on, and the filter may treat the two names differently
+  static string SiteUrl(string s) {
+   try { if (System.Net.Dns.GetHostAddresses("www." + s).Length > 0) return "https://www." + s + "/"; } catch { }
+   return "https://" + s + "/";
+  }
+  // Do the sites open right now? Real HTTPS request each, no proxy.
+  internal static async Task<List<(string Site, bool Ok)>> CheckSitesAsync(IEnumerable<string> sites) {
+   var list = CheckableSites(sites);
+   var ok = await Task.WhenAll(list.Select(s => Task.Run(() => ProbeOne(SiteUrl(s), SslProtocols.None))));
+   return list.Select((s, i) => (s, ok[i])).ToList();
+  }
+
   // Claude/Anthropic traffic is never touched by zapret: its fake/disorder packets and the ipset-all profile can make
   // Anthropic's hosts see the connection differently (split paths, resets). Their hosts and Anthropic's own IP ranges
   // go into the user exclude lists as a marked block, rewritten on every Apply.
@@ -540,6 +617,7 @@ namespace AntigravityGeminiDns {
    StopForeign();
    EnableTcpTimestamps();
    var targets = Targets();
+   targets.AddRange(StrategyTestSites().Select(s => ("Site " + s, SiteUrl(s))));   // the user's extra sites count too
    var report = new TestReport { running = true, total = list.Count, ytMode = ytMode, gameMode = gameMode, time = DateTime.Now.ToString("yyyy-MM-dd HH:mm") };
    string bin = Path.Combine(InstallDir, "bin"), exe = Path.Combine(bin, "winws2.exe");
    try {
@@ -683,6 +761,9 @@ namespace AntigravityGeminiDns {
      tasks.Add(Task.Run(async () => results.Add((t.Key, await ProbeOne(t.Url, proto)))));
    Task.WaitAll(tasks.ToArray(), 20000);
    var all = results.ToList();
+   // a probe that never finished is a failure: without this a hanging site was missing from the failed list and looked fine
+   foreach (var g in targets.Select(t => t.Key).Distinct().ToList())
+    for (int n = all.Count(x => x.Key == g); n < 3 * targets.Count(t => t.Key == g); n++) all.Add((g, false));
    row.ok = all.Count(x => x.Ok); row.err = targets.Count * 3 - row.ok;
    string Verdict(string prefix) {
     var r = all.Where(x => x.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();

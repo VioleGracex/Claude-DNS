@@ -1428,6 +1428,24 @@
                 <button class="btn btn-sm" onclick="event.stopPropagation();setView('vpn')">Open →</button>
               </div>
               <div class="shield-row">
+                <div style="flex:1;min-width:0">
+                  <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+                    <div style="min-width:0">
+                      <div style="font-size:13px;font-weight:600">Popular blocked sites</div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Social networks, itch.io, music, news and tools that are blocked in Russia. Discord and YouTube are always included.</div>
+                      <details style="font-size:11.5px;color:var(--text-muted);margin-top:4px"><summary style="cursor:pointer">Show the list</summary><div id="zpPopularNames" style="margin-top:4px;overflow-wrap:anywhere"></div></details>
+                    </div>
+                    <button id="zpPopular" class="toggle-track off" aria-label="Popular blocked sites" onclick="send('zapret:sites',{popular:!(state.zapret&&state.zapret.popularSites)})"><span class="toggle-thumb"></span></button>
+                  </div>
+                  <div style="font-size:12px;font-weight:600;margin-top:10px">Your own sites</div>
+                  <textarea id="zpSites" class="num-input" spellcheck="false" rows="2" placeholder="example.com, another.org" aria-label="Your own sites" style="width:100%;box-sizing:border-box;margin-top:6px;font-size:12px;resize:vertical;height:auto"></textarea>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+                    <button id="zpSitesBtn" class="btn btn-sm" onclick="send('zapret:sites',{value:$('zpSites').value})">Save and check</button>
+                    <div id="zpSitesState" style="font-size:11.5px;font-weight:600"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="shield-row">
                 <div>
                   <div style="font-size:13px;font-weight:600">Use zapret for Claude too (fallback)</div>
                   <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Off (recommended): zapret never touches Claude/Anthropic, so it can't split Claude's path. Turn on only if Claude does not connect without it — Location Guard rechecks right after.</div>
@@ -2910,6 +2928,18 @@
     $('zpAuto').disabled = busy;
     $('zpClaude').classList.toggle('off', !z.forClaude);
     $('zpClaude').disabled = busy;
+    {
+      const ta = $('zpSites'), st = $('zpSitesState'), chk = z.siteCheck || [];
+      if (ta.dataset.saved !== z.sites) { ta.dataset.saved = z.sites; ta.value = z.sites || ''; }   // keeps unsaved typing
+      $('zpSitesBtn').disabled = busy; $('zpPopular').disabled = busy;
+      $('zpPopular').classList.toggle('off', !z.popularSites);
+      $('zpPopularNames').textContent = z.popularNames || '';
+      const bad = chk.filter(x => !x.ok);
+      st.textContent = z.op === 'sites' ? 'Waiting for the admin prompt…' : z.op === 'sitecheck' ? 'Checking…'
+        : !z.sitesSaved ? 'Not in zapret yet — press Save and check'
+        : !chk.length ? '' : `✓ ${chk.length - bad.length} / ${chk.length}` + (bad.length ? '  ✕ ' + bad.map(x => x.site).join(', ') : '');
+      st.style.color = !z.sitesSaved || bad.length ? 'var(--warn, #F59E0B)' : 'var(--good)';
+    }
     $('zpTestBtn').disabled = busy || !z.packOk;
     $('zpTestBtn').textContent = z.testsTime ? 'Test all (again)' : 'Test all';
     const testing = z.op === 'test';
@@ -3428,6 +3458,7 @@
     'TCP+UDP': 'TCP+UDP', 'VPN / Tor revive': 'Оживление VPN / Tor', '(igareck Golden)': '(igareck Golden)',
     'Adds a DPI bypass for every other TLS connection on any port, so blocked VPN configs and Tor bridges can connect again.': 'Добавляет обход DPI для всех прочих TLS-соединений на любом порту, чтобы заблокированные VPN-конфиги и мосты Tor снова подключались.',
     'Off. Turn on if VPN subscriptions or Tor bridges stop connecting: try #1 first, ping your configs, then the next number.': 'Выкл. Включите, если VPN-подписки или мосты Tor перестали подключаться: начните с №1, пропингуйте конфиги, затем следующий номер.',
+    'Popular blocked sites': 'Популярные заблокированные сайты', 'Social networks, itch.io, music, news and tools that are blocked in Russia. Discord and YouTube are always included.': 'Соцсети, itch.io, музыка, новости и сервисы, заблокированные в России. Discord и YouTube включены всегда.', 'Show the list': 'Показать список', 'Your own sites': 'Ваши сайты', 'Save and check': 'Сохранить и проверить', 'Not in zapret yet — press Save and check': 'Ещё не в zapret — нажмите «Сохранить и проверить»', 'Waiting for the admin prompt…': 'Жду подтверждения администратора…',
     'Start with Windows': 'Запуск вместе с Windows', 'The service starts at boot, before you sign in.': 'Служба запускается при загрузке, до входа в систему.',
     '(one admin prompt, ~3 min).': '(один запрос администратора, ~3 мин).', 'on the best one — or': 'у лучшей — или', 'picks it for you.': 'выберет её сам.',
     'Restart Discord so it reconnects through zapret.': 'Перезапустите Discord, чтобы он переподключился через zapret.',

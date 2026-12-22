@@ -28,6 +28,11 @@ namespace AntigravityGeminiDns {
     bool again=Zapret.EnsureClaudeExclusions(zd,false);
     Zapret.EnsureClaudeExclusions(zd,true);string t2=System.IO.File.ReadAllText(lf);
     Check(t1.Contains("claude.ai")&&t1.Contains("anthropic.com")&&t1.Contains("mine.example")&&!again&&!t2.Contains("claude.ai")&&t2.Contains("mine.example")&&System.IO.File.ReadAllText(System.IO.Path.Combine(zd,"lists","ipset-exclude-user.txt")).Contains("203.0.113.113"),"zapret: Claude block added (user lines kept, idempotent) and removed when zapret is allowed for Claude");
+    var zs=Zapret.ParseSites("https://www.Facebook.com/me, x.com; claude.ai\nbad_host, api.anthropic.com, x.com, 1.2.3.4");
+    Check(zs.SequenceEqual(new[]{"facebook.com","x.com"})&&Zapret.ParseSites(string.Join(", ",Zapret.DefaultSites)).SequenceEqual(Zapret.DefaultSites)&&Zapret.ParseSites("@popular,mine3.example,itch.io").SequenceEqual(Zapret.DefaultSites.Append("mine3.example"))&&new AppSettings().ZapretPopularSites&&Zapret.CheckableSites(Zapret.DefaultSites).Contains("itch.io")&&!Zapret.CheckableSites(Zapret.DefaultSites).Contains("fbcdn.net"),"zapret sites: URLs cleaned, duplicates/invalid/IPs/Claude dropped, defaults valid");
+    string gf=System.IO.Path.Combine(zd,"lists","list-general-user.txt");System.IO.File.WriteAllText(gf,"# Never leave this file empty\r\nmine2.example\r\n");
+    bool s1=Zapret.SetSites(zs,zd),s2=Zapret.SetSites(zs,zd);bool inst=Zapret.InstalledSites(zd).SequenceEqual(zs);Zapret.SetSites(Array.Empty<string>(),zd);
+    Check(s1&&!s2&&inst&&Zapret.InstalledSites(zd).Length==0&&System.IO.File.ReadAllText(gf).Contains("mine2.example"),"zapret sites: block written once, read back, removed; user's own lines kept");
     try{System.IO.Directory.Delete(zd,true);}catch{}}
    Check(ClaudeLocationGuard.Evaluate(new[]{T("45.1.1.1","DE")},direct,false,"",blocked,t0,403).Code=="LOCATION_REJECTED_BY_ANTHROPIC","location: API 403 from Anthropic is blocked");
    Check(ClaudeLocationGuard.Evaluate(new[]{T("45.1.1.1","DE")},direct,false,"",blocked,t0,401).Safe,"location: API 401 (no key) is the normal answer");
