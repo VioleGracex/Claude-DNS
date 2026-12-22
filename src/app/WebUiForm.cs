@@ -1095,7 +1095,8 @@ namespace AntigravityGeminiDns {
       string name = root.TryGetProperty("name", out var zn) && Zapret.IsStrategy(zn.GetString()) ? zn.GetString() : ZapretSelected();
       settings.ZapretStrategy = name; settings.Save();
       var zs = zapretStatus;
-      bool sameConfig = zs.ServiceExists && zs.Installed && zs.Strategy == name && zs.YtMode == settings.ZapretYtMode && zs.GameMode == settings.ZapretGameFilter && zs.Vpn == settings.ZapretVpnRevive;
+      bool sameConfig = zs.ServiceExists && zs.Installed && zs.Strategy == name && zs.YtMode == settings.ZapretYtMode && zs.GameMode == settings.ZapretGameFilter && zs.Vpn == settings.ZapretVpnRevive
+       && await Task.Run(Zapret.ClaudeBypassCurrent);   // otherwise set it up again with Claude's present address
       if (sameConfig && !zs.Running) {
        // already installed with these settings: start the service directly (users may), elevate only if refused
        await ZapretActionAsync("start", $"Starting zapret: {name}…", async () => {
@@ -2308,6 +2309,24 @@ namespace AntigravityGeminiDns {
    guardTimer.Start();
   }
 
+  // The bridge can move Claude to another address while zapret runs: with admin rights the bypass follows by itself.
+  bool bypassChecking, bypassWarned;
+  async Task CheckClaudeBypassAsync() {
+   if (bypassChecking || zapretOp != "" || !zapretStatus.Running) return;
+   bypassChecking = true;
+   try {
+    if (await Task.Run(Zapret.ClaudeBypassCurrent)) { bypassWarned = false; return; }
+    if (zapretOp != "" || IsDisposed) return;
+    if (Program.IsAdmin()) {
+     string z = await Task.Run(Zapret.RefreshClaudeExclusions);
+     if (z.Length > 0 && !IsDisposed) PushLog("OK", z);
+    } else if (!bypassWarned) {
+     bypassWarned = true;
+     PushState("Claude's address changed: press Restart on the Unblock page so zapret keeps bypassing it", "warn");
+    }
+   } catch { } finally { bypassChecking = false; }
+  }
+
   async Task GuardTickAsync(bool force) {
    if (guardTicking || exiting || IsDisposed || !settings.GuardClaude || !statusKnown) return;
    guardTicking = true;
@@ -2316,6 +2335,7 @@ namespace AntigravityGeminiDns {
     // because the bridge is off (without the bridge it must be positively verified).
     if (settings.GuardLocation && !busy) {
      var r = await locationMon.TickAsync(bridgeActive, settings.BlockedCountries, force, lifeCts.Token);
+     if (r != null && !IsDisposed) _ = CheckClaudeBypassAsync();
      if (r != null && !IsDisposed && r.Value.Changed) {
       var v = r.Value.Verdict;
       PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));

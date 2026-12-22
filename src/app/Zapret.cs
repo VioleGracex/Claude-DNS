@@ -159,7 +159,7 @@ namespace AntigravityGeminiDns {
     ytProfile = $"--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello {actions} --new";
    }
 
-   var sb = new StringBuilder("--chdir");
+   var sb = new StringBuilder("--chdir --wf-raw-filter=@\"" + lists + BypassFile + "\"");   // Claude's packets never reach winws2
    int capture = 0;
    foreach (var raw in ReadEntry(strategy + ".bat").Replace("\r", "").Split('\n')) {
     string line = raw.Trim();
@@ -540,14 +540,58 @@ namespace AntigravityGeminiDns {
   // The fallback switch lives with the service (HKLM, like the strategy), so the elevated guard task sees the same choice.
   internal static bool ClaudeMode() { try { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName); return (k?.GetValue("AiDnsClaude") as string) == "1"; } catch { return false; } }
   static void SetClaudeMode(bool on) { try { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName, true); k?.SetValue("AiDnsClaude", on ? "1" : "0"); } catch { } }
-  internal static bool EnsureClaudeExclusions(string dir = null, bool? zapretHandlesClaude = null) {
+  // The lists above only stop zapret from changing Claude's packets after it has read the host name, and through the bridge
+  // Claude goes to a smart DNS proxy, not to Anthropic's own addresses. So the addresses Claude really uses are also left
+  // out of the WinDivert capture filter: the driver then never hands those packets to winws2 at all.
+  internal const string BypassFile = "claude-bypass.txt";
+  static readonly string[] BypassHosts = { "claude.ai", "claude.com", "api.anthropic.com", "console.anthropic.com", "a-api.anthropic.com", "statsig.anthropic.com" };
+  const int BypassMax = 12;   // WinDivert limits the filter length
+  internal static string[] ResolveClaudeIps() {
+   var tasks = BypassHosts.Select(h => System.Net.Dns.GetHostAddressesAsync(h, System.Net.Sockets.AddressFamily.InterNetwork)).ToArray();
+   try { Task.WaitAll(tasks, 8000); } catch { }
+   return tasks.Where(t => t.IsCompletedSuccessfully).SelectMany(t => t.Result).Select(a => a.ToString()).Where(BypassableIp).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
+  }
+  static bool BypassableIp(string ip) => Regex.IsMatch(ip, @"^\d{1,3}(\.\d{1,3}){3}$") && !Regex.IsMatch(ip, @"^(0|10|127|169\.254|192\.168|22[4-9]|2[3-5]\d)\.");
+  internal static string BypassFilter(IEnumerable<string> ips) {
+   // a test on a missing header field is false in WinDivert, hence the "ipv6 or"
+   var sb = new StringBuilder("(ipv6 or ((ip.DstAddr < 160.79.104.0 or ip.DstAddr > 160.79.105.255) and (ip.SrcAddr < 160.79.104.0 or ip.SrcAddr > 160.79.105.255)");
+   foreach (var ip in ips) sb.Append($" and ip.DstAddr != {ip} and ip.SrcAddr != {ip}");
+   return sb.Append("))").ToString();
+  }
+  internal static string[] BypassedIps(string dir = null) {
+   try { return Regex.Matches(File.ReadAllText(Path.Combine(dir ?? InstallDir, "lists", BypassFile)), @"ip\.DstAddr != ([\d.]+)").Select(m => m.Groups[1].Value).ToArray(); } catch { return Array.Empty<string>(); }
+  }
+  internal static bool WriteBypass(string dir, bool handle, string[] ips) {
+   string file = Path.Combine(dir, "lists", BypassFile), text = "true";
+   if (!handle) {
+    var known = BypassedIps(dir);
+    if (File.Exists(file) && known.Length > 0 && ips.All(known.Contains)) return false;
+    text = BypassFilter(ips.Concat(known).Distinct().Take(BypassMax));   // earlier addresses stay: proxies rotate
+   }
+   if (File.Exists(file) && File.ReadAllText(file) == text) return false;
+   File.WriteAllText(file, text);
+   return true;
+  }
+  // The installed service was set up with the capture bypass (older versions were not).
+  internal static bool ServiceHasBypass() {
+   try { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName); return (k?.GetValue("ImagePath") as string ?? "").Contains(BypassFile, StringComparison.OrdinalIgnoreCase); } catch { return false; }
+  }
+  // True when zapret, as set up now, leaves every address Claude uses alone.
+  internal static bool ClaudeBypassCurrent() {
+   if (ClaudeMode()) return true;
+   if (!ServiceHasBypass()) return false;
+   var known = BypassedIps();
+   return ResolveClaudeIps().All(ip => known.Contains(ip) || ip.StartsWith("160.79.104.") || ip.StartsWith("160.79.105."));
+  }
+  internal static bool EnsureClaudeExclusions(string dir = null, bool? zapretHandlesClaude = null, string[] claudeIps = null) {
    try {
     string lists = Path.Combine(dir ?? InstallDir, "lists");
     if (!Directory.Exists(lists)) return false;
     bool handle = zapretHandlesClaude ?? ClaudeMode();
     bool a = SetMarkedBlock(Path.Combine(lists, "list-exclude-user.txt"), ClaudeBegin, ClaudeEnd, handle ? Array.Empty<string>() : ClaudeHosts, "domain.example.abc");
     bool b = SetMarkedBlock(Path.Combine(lists, "ipset-exclude-user.txt"), ClaudeBegin, ClaudeEnd, handle ? Array.Empty<string>() : ClaudeIpRanges, "203.0.113.113/32");
-    return a || b;
+    bool c = WriteBypass(dir ?? InstallDir, handle, claudeIps ?? (dir == null && !handle ? ResolveClaudeIps() : Array.Empty<string>()));
+    return a || b || c;
    } catch { return false; }
   }
 
@@ -555,7 +599,15 @@ namespace AntigravityGeminiDns {
   // winws2 if it is running, so a zapret set up by an older version stops touching Claude without a manual Restart.
   internal static string RefreshClaudeExclusions() {
    try {
-    if (!Directory.Exists(Path.Combine(InstallDir, "lists")) || !EnsureClaudeExclusions()) return "";
+    if (!Directory.Exists(Path.Combine(InstallDir, "lists"))) return "";
+    bool changed = EnsureClaudeExclusions();
+    if (Scm.State(ServiceName, out uint startType) == Scm.RUNNING && !ServiceHasBypass()) {   // set up by an older version
+     var st = Query();
+     if (!IsStrategy(st.Strategy)) return "";
+     var r = Apply(st.Strategy, st.YtMode, st.GameMode, startType == Scm.AUTO_START, st.Vpn);
+     return r.Item1 ? "zapret now bypasses Claude completely (restarted)" : r.Item2;
+    }
+    if (!changed) return "";
     if (Scm.State(ServiceName, out _) == Scm.RUNNING) return ElevatedStartStop(true) ? "zapret now skips Claude (restarted)" : "zapret list updated; restart it from the Unblock page";
     return "zapret will skip Claude";
    } catch { return ""; }
@@ -610,6 +662,7 @@ namespace AntigravityGeminiDns {
   // ---------- strategy test (elevated): every strategy as a hidden winws2 process, probed like the pack's tester ----------
   static (bool, string) Test(string ytMode, string gameMode, string[] only) {
    EnsureInstalled();
+   EnsureClaudeExclusions();
    var list = (only.Length > 0 ? only.Where(IsStrategy) : StrategyNames()).ToList();
    if (list.Count == 0) return (false, "No strategies to test");
    bool wasRunning = Scm.State(ServiceName, out _) == Scm.RUNNING;
@@ -676,6 +729,7 @@ namespace AntigravityGeminiDns {
    } catch (Exception ex) { return (false, "Could not read the server list: " + ex.Message); }
    if (targets.Count == 0) return (false, "No VPN servers to test — paste your configs or refresh the public list first");
    EnsureInstalled();
+   EnsureClaudeExclusions();
    bool wasRunning = Scm.State(ServiceName, out _) == Scm.RUNNING;
    if (wasRunning) ElevatedStartStop(false);
    StopForeign();

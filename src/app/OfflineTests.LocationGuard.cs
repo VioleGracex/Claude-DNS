@@ -28,6 +28,11 @@ namespace AntigravityGeminiDns {
     bool again=Zapret.EnsureClaudeExclusions(zd,false);
     Zapret.EnsureClaudeExclusions(zd,true);string t2=System.IO.File.ReadAllText(lf);
     Check(t1.Contains("claude.ai")&&t1.Contains("anthropic.com")&&t1.Contains("mine.example")&&!again&&!t2.Contains("claude.ai")&&t2.Contains("mine.example")&&System.IO.File.ReadAllText(System.IO.Path.Combine(zd,"lists","ipset-exclude-user.txt")).Contains("203.0.113.113"),"zapret: Claude block added (user lines kept, idempotent) and removed when zapret is allowed for Claude");
+    {string bf=System.IO.Path.Combine(zd,"lists",Zapret.BypassFile);
+     bool b1=Zapret.WriteBypass(zd,false,new[]{"2.26.229.27"}),b2=Zapret.WriteBypass(zd,false,new[]{"2.26.229.27"}),b3=Zapret.WriteBypass(zd,false,Array.Empty<string>()),b4=Zapret.WriteBypass(zd,false,new[]{"31.31.207.68"});
+     string bt=System.IO.File.ReadAllText(bf);bool b5=Zapret.WriteBypass(zd,true,Array.Empty<string>());
+     Check(b1&&!b2&&!b3&&b4&&bt.Contains("ip.DstAddr != 2.26.229.27")&&bt.Contains("ip.SrcAddr != 31.31.207.68")&&b5&&System.IO.File.ReadAllText(bf)=="true","zapret bypass: Claude's current address leaves the capture filter, old ones stay, fallback mode turns it off");
+     Check(Zapret.StrategyNames().All(n=>Zapret.BuildArgs(n,"ws-fake","all",@"C:\z",1).Contains("--wf-raw-filter=@\"C:\\z\\lists\\"+Zapret.BypassFile+"\"")),"zapret bypass: every strategy is started with the Claude capture filter");}
     var zs=Zapret.ParseSites("https://www.Facebook.com/me, x.com; claude.ai\nbad_host, api.anthropic.com, x.com, 1.2.3.4");
     Check(zs.SequenceEqual(new[]{"facebook.com","x.com"})&&Zapret.ParseSites(string.Join(", ",Zapret.DefaultSites)).SequenceEqual(Zapret.DefaultSites)&&Zapret.ParseSites("@popular,mine3.example,itch.io").SequenceEqual(Zapret.DefaultSites.Append("mine3.example"))&&new AppSettings().ZapretPopularSites&&Zapret.CheckableSites(Zapret.DefaultSites).Contains("itch.io")&&!Zapret.CheckableSites(Zapret.DefaultSites).Contains("fbcdn.net"),"zapret sites: URLs cleaned, duplicates/invalid/IPs/Claude dropped, defaults valid");
     string gf=System.IO.Path.Combine(zd,"lists","list-general-user.txt");System.IO.File.WriteAllText(gf,"# Never leave this file empty\r\nmine2.example\r\n");

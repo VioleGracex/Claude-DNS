@@ -1519,7 +1519,7 @@
               <div class="shield-row">
                 <div>
                   <div style="font-size:13px;font-weight:600">Use zapret for Claude too (fallback)</div>
-                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Off (recommended): zapret never touches Claude/Anthropic, so it can't split Claude's path. Turn on only if Claude does not connect without it — Location Guard rechecks right after.</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Off (recommended): Claude bypasses zapret completely, its packets never pass through it. Turn on only if Claude does not connect without it — Location Guard rechecks right after.</div>
                 </div>
                 <button id="zpClaude" class="toggle-track off" onclick="send('zapret:setClaude',{value:!(state.zapret&&state.zapret.forClaude)})"><span class="toggle-thumb"></span></button>
               </div>
@@ -3657,6 +3657,7 @@
     'Stopping zapret…': 'Остановка zapret…', 'zapret stopped': 'zapret остановлен', 'VPN revive off': 'Оживление VPN выключено',
     'Windows NRPT routes': 'Windows NRPT направляет', 'DNS domains': 'DNS-домены', 'Try:': 'Пример:',
     ', not processes. This app has no AI domains assigned, so AI DNS does not change how it resolves names — the card only launches it and shows when it is running. AI traffic from built-in apps and browser cards is routed by domain regardless of which program sends it.': ', а не процессы. У этого приложения нет ИИ-доменов, поэтому AI DNS не меняет, как оно разрешает имена, — карточка только запускает его и показывает, запущено ли оно. ИИ-трафик встроенных приложений и карточек браузеров направляется по домену, независимо от программы.',
+    "Claude's address changed: press Restart on the Unblock page so zapret keeps bypassing it": 'Адрес Claude изменился: нажмите «Перезапуск» на странице «Разблокировка», чтобы zapret и дальше его обходил',
     // v2.3 lists
     'Checked 2026-12-08: answers Claude and Google with their real addresses, so it does NOT unblock Claude or Antigravity.': 'Проверено 08.12.2026: отдаёт настоящие адреса Claude и Google, поэтому НЕ открывает Claude и Antigravity.',
     'Checked 2026-12-08: blocks Claude (answers 0.0.0.0) and gives Google real addresses. Games only.': 'Проверено 08.12.2026: блокирует Claude (отвечает 0.0.0.0), для Google даёт настоящие адреса. Только для игр.',
@@ -3678,7 +3679,7 @@
     "Auto": "Авто",
     "Virtual adapter": "Виртуальный адаптер",
     "Use zapret for Claude too (fallback)": "Использовать zapret и для Claude (запасной вариант)",
-    "Off (recommended): zapret never touches Claude/Anthropic, so it can't split Claude's path. Turn on only if Claude does not connect without it — Location Guard rechecks right after.": "Выкл (рекомендуется): zapret не трогает Claude/Anthropic и не разделяет путь Claude. Включайте, только если без него Claude не подключается — Location Guard сразу перепроверит.",
+    "Off (recommended): Claude bypasses zapret completely, its packets never pass through it. Turn on only if Claude does not connect without it — Location Guard rechecks right after.": "Выкл (рекомендуется): Claude полностью идёт в обход zapret, его пакеты через него не проходят. Включайте, только если без него Claude не подключается — Location Guard сразу перепроверит.",
     "Browser still shows old errors? Browsers keep their own DNS cache. Chrome / Edge / Brave / Yandex: open": "Браузер всё ещё показывает старые ошибки? У браузеров свой кэш DNS. Chrome / Edge / Brave / Яндекс: откройте",
     "→ Clear host cache, then the": "→ Clear host cache, затем вкладка",
     "tab → Flush socket pools. Firefox:": "→ Flush socket pools. Firefox:",
