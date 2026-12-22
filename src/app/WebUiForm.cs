@@ -1416,8 +1416,13 @@ namespace AntigravityGeminiDns {
       string lv = root.TryGetProperty("value", out var lg) ? lg.GetString() : "en";
       settings.UiLanguage = lv == "ru" ? "ru" : "en"; settings.Save();
       L.En = settings.UiLanguage != "ru";
-      try { patchStatuses = (await Task.Run(() => PatchScanner.Scan(BuildPatchScanOptions()))).ToList(); } catch { }   // re-scan so patcher texts use the new language
       PushState(settings.UiLanguage == "ru" ? "Interface language: Russian" : "Interface language: English", "good");
+      // patcher texts come from a disk scan: refresh them afterwards, so the switch itself never waits for it
+      string scanLang = settings.UiLanguage;
+      try {
+       var scanned = (await Task.Run(() => PatchScanner.Scan(BuildPatchScanOptions()))).ToList();
+       if (!IsDisposed && scanLang == settings.UiLanguage) { patchStatuses = scanned; PushState(); }
+      } catch { }
       break;
      }
      case "pub:ack":

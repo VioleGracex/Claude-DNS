@@ -749,7 +749,7 @@
   .dn-seg button:last-child{border-right:none}
   .dn-seg button.sel{background:var(--accent-soft,rgba(255,59,92,.15));color:var(--text-primary);font-weight:600}
   .dn-seg button:hover:not(.sel){color:var(--text-primary)}
-  .dir-pointer{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
+  .panel.dir-pointer{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
   .dir-pointer:hover{border-color:var(--accent-border)}
   #view-direct .panel.dir-hero{flex-direction:row !important;align-items:center !important;flex-wrap:wrap}
   .dir-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
@@ -801,6 +801,77 @@
   .live-strip .lv{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:3px 10px}
   .lv-dot{width:7px;height:7px;border-radius:50%;background:var(--text-muted)}
   .lv-works .lv-dot{background:var(--good,#16a34a)} .lv-region .lv-dot,.lv-blocked .lv-dot,.lv-dns .lv-dot,.lv-error .lv-dot{background:var(--bad,#dc2626)}
+  /* ---------- v2.3: shared lists ---------- */
+  /* short names used by the newer pages; resolved on body so every theme gets its own values */
+  body { --text: var(--text-primary); --border: var(--border-default); --bad: var(--danger); --mono: var(--font-mono); }
+  .pill.bad { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+  .pill.bad .pill-dot { background: var(--danger); }
+  .table-wrap { overflow-x: auto; }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.4; }
+  .data-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); }
+  .data-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+  .data-table tr:last-child td { border-bottom: 0; }
+  .data-table tbody tr:hover td { background: var(--surface-2); }
+  .section-sub { font-size: 12px; line-height: 1.45; color: var(--text-muted); margin-top: 2px; }
+  .section-head > .btn, .section-head > div:last-child:not(:first-child) { flex-shrink: 0; }
+
+  .fold-btn { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--text-muted); cursor: pointer; display: inline-grid; place-items: center; flex: none; }
+  .fold-btn::before, .acc > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); transition: transform .15s ease; flex: none; }
+  .folded .fold-btn::before, .acc:not([open]) > summary::before { transform: rotate(-45deg); }
+  .panel[data-fold] > :first-child { cursor: pointer; }
+  .panel.folded > :not(:first-child), .panel.folded .section-sub { display: none !important; }
+  .fold-btn:focus-visible, .acc > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .fold-info { font-size: 11.5px; font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
+
+  .acc { border: 1px solid var(--border-subtle); border-radius: 9px; }
+  .acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 8px 12px; font-size: 12.5px; font-weight: 600; border-radius: 9px; }
+  .acc > summary::-webkit-details-marker { display: none; }
+  .acc > summary:hover { background: var(--surface-2); }
+  .acc-n { font-weight: 500; font-size: 11.5px; color: var(--text-muted); }
+  .acc-body { padding: 2px 12px 8px; }
+  .acc-list { display: flex; flex-direction: column; gap: 8px; }
+  .more-row { padding-top: 8px; }
+  #zpList .more-row { padding: 8px 12px; }
+  td .more-row { padding: 0; }
+
+  .port-row { display: grid; grid-template-columns: minmax(130px, 190px) minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 5px 0; font-size: 12.5px; border-top: 1px solid var(--border-subtle); }
+  .port-row:first-child { border-top: 0; }
+  .port-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .port-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .port-chip { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--border-subtle); background: var(--surface-2); color: var(--text-secondary); }
+  .port-chip i { font-style: normal; font-size: 10px; color: var(--text-muted); margin-left: 4px; }
+  .port-chip.all { border-color: var(--info-border); color: var(--info); }
+
+  .dns-filter { flex-wrap: wrap; align-self: flex-start; }
+  .dns-filter .sort-tab b { font-weight: 600; margin-left: 4px; color: var(--good); }
+  .dns-filter .sort-tab b.zero { color: var(--danger); }
+  .dns-list { overflow-x: auto; container-type: inline-size; }
+  .dns-line { display: grid; grid-template-columns: 10px minmax(150px, 1fr) 118px 62px repeat(5, 62px) 92px; gap: 6px; align-items: center; min-width: 760px; }
+  .dns-head { padding: 0 10px 6px; font-size: 10.5px; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); }
+  .dns-head > .c, .dns-line > .c { text-align: center; }
+  .dns-row { border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; min-width: 780px; }
+  .dns-row > summary { display: grid; gap: 6px; padding: 5px 10px; min-height: 40px; border-radius: 0; font-weight: 500; }
+  .dns-row.cur > summary { background: var(--good-soft); }
+  .dns-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dns-row .nm b { font-weight: 600; }
+  .dns-row .ip { font-size: 11.5px; color: var(--text-secondary); }
+  .dns-row .act { text-align: right; }
+  @container (max-width: 779px) {
+    .dns-line { grid-template-columns: 10px minmax(110px, 1fr) 58px repeat(5, 56px) 92px; min-width: 0; }
+    .dns-line > .ip { display: none; }
+    .dns-row { min-width: 600px; }
+    .dns-head { min-width: 600px; }
+  }
+  .section-sub a, .panel a { color: var(--info); }
+  .vd { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .vd.ok { background: var(--good-soft); color: var(--good); }
+  .vd.part { background: var(--warn-soft); color: var(--warn); }
+  .vd.no { color: var(--danger); }
+  .vd.na { color: var(--text-muted); }
+  .dns-det { padding: 4px 12px 12px 36px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--text-muted); }
+  .dns-srv { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: center; }
+  .dns-srv .mono { color: var(--text); min-width: 118px; }
+  .dns-srv .pill { font-size: 10.5px; padding: 1px 7px; }
 </style>
 </head>
 <body data-theme="obsidian">
@@ -1204,9 +1275,9 @@
               <tbody id="benchBody"></tbody>
             </table>
           </div>
-          <div class="panel" style="margin-top:14px">
+          <div class="panel" data-fold="catalog" style="margin-top:14px">
             <div class="section-head">
-              <div><div class="section-title">Live Smart DNS catalog</div>
+              <div><div class="section-title">Live Smart DNS catalog <span id="catInfo" class="fold-info"></span></div>
               <div class="section-sub" id="catSub">Community list from SmartDNS_Manager, re-checked every ~6 hours. It labels the resolvers above and shows new ones AI DNS doesn't carry yet.</div></div>
               <button id="catBtn" class="btn btn-sm" onclick="send('cat:refresh')">Refresh</button>
             </div>
@@ -1467,7 +1538,7 @@
               <div id="zpFoot" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>
             </div>
           </div>
-          <div class="panel" style="border-color:var(--warn-border)">
+          <div class="panel" data-fold="pubvpn" style="border-color:var(--warn-border)">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
               <div style="min-width:0">
                 <div class="section-title">Last resort: free public VPN servers <span class="pill warn"><span class="pill-dot"></span>Unsafe</span></div>
@@ -1614,16 +1685,16 @@
               <button class="btn btn-sm" onclick="send('sub:save')">Save to file</button>
               <span id="subInfo" style="font-size:12px;color:var(--text-muted)"></span>
             </div>
-            <div class="vp-card warn" style="margin-top:12px"><b>Hysteria 2 works on mobile data but not at home?</b><ul>
+            <details class="acc vp-tip" data-k="hy2" style="margin-top:12px"><summary>Hysteria 2 works on mobile data but not at home?</summary><div class="acc-body vp-card" style="border:0;background:none"><ul>
               <li>Hysteria 2 runs over <b>UDP (QUIC)</b>. Many home providers throttle or drop UDP to foreign servers, while mobile networks let it through. No DNS setting can fix that.</li>
               <li>Prefer the <b>Salamander</b> config (Hy2-Salamander-8443). Its obfuscation hides the QUIC fingerprint the provider filters.</li>
               <li>If Hysteria still fails, use <b>VLESS Reality</b> or <b>XHTTP Reality</b> at home. They run over TCP and look like normal HTTPS.</li>
               <li>Fetch the subscription <b>while connected</b> through a working config (Happ: update subscription with the VPN on), or use Fetch above.</li>
-            </ul></div>
+            </ul></div></details>
             <div style="font-size:11px;color:var(--text-muted);margin-top:6px">The link and the list stay in memory only and are never saved or sent anywhere else.</div>
           </div>
 
-          <div class="panel">
+          <div class="panel" data-fold="layers">
             <div class="section-head">
               <div><div class="section-title">All 45 layers</div><div class="section-sub" id="vpTblSub">Run Auto to score them against your servers, or pick one by hand.</div></div>
             </div>
@@ -1664,14 +1735,11 @@
 
           <div class="panel">
             <div class="section-head">
-              <div><div class="section-title">Presets</div><div class="section-sub" id="adnsTestSub">Test checks each server directly: speed, whether sites resolve to real addresses, and whether Claude and Antigravity would actually work with it (real HTTPS + region check).</div></div>
+              <div><div class="section-title">Presets</div><div class="section-sub" id="adnsTestSub">Test all checks speed and whether each AI service really works through the server. Click a row for details.</div></div>
               <button id="adnsTestBtn" class="btn btn-sm" onclick="adnsTest()">Test all</button>
             </div>
-            <div id="adnsWorks" class="adns-works" style="display:none"></div>
-            <div class="table-wrap"><table class="data-table">
-              <thead><tr><th>Preset</th><th style="width:220px">Servers</th><th style="width:210px">Result</th><th style="width:150px"></th></tr></thead>
-              <tbody id="adnsBody"></tbody>
-            </table></div>
+            <div id="adnsFilter" class="sort-tabs dns-filter" style="display:none"></div>
+            <div id="adnsBody" class="dns-list"></div>
             <div style="font-size:11px;color:var(--text-muted);margin-top:8px">"Smart DNS" presets hand out proxy addresses for geo-blocked services. Use them only if you trust the operator: they can see every name you look up.</div>
           </div>
 
@@ -1751,19 +1819,15 @@
             </div>
           </div>
 
-          <div id="portsPanel" class="panel">
+          <div id="portsPanel" class="panel" data-fold="ports">
             <div class="section-head">
-              <div><div class="section-title" style="font-size:14px">Ports in use</div>
-              <div class="section-sub">Which program holds which port — Telegram proxies, NetZapret, v2rayN, Clash, local DNS. Two programs cannot listen on the same port. zapret and GoodbyeDPI hold no port: they filter packets and are listed below the table.</div></div>
+              <div><div class="section-title">Ports in use <span id="portsInfo" class="fold-info"></span></div>
+              <div class="section-sub">Which program holds which port. Two programs cannot listen on the same port. Blue ports accept connections from other devices.</div></div>
               <div style="display:flex;gap:6px;align-items:center">
-                <label style="font-size:11.5px;color:var(--text-muted);display:flex;gap:5px;align-items:center"><input id="portsAll" type="checkbox" onchange="renderPorts()"> Show Windows services</label>
                 <button id="portsBtn" class="btn btn-sm btn-primary" onclick="send('ports:scan')">Scan</button>
               </div>
             </div>
-            <div id="portsWrap" class="table-wrap" style="display:none"><table class="data-table">
-              <thead><tr><th style="width:90px">Port</th><th style="width:60px">Proto</th><th>Program</th><th>What it is</th><th style="width:110px">Listens on</th></tr></thead>
-              <tbody id="portsBody"></tbody>
-            </table></div>
+            <div id="portsBody" class="acc-list"></div>
             <div id="portsFoot" style="font-size:11.5px;color:var(--text-muted)"></div>
           </div>
 
@@ -2168,7 +2232,7 @@
     // Connections grid
     const q = ($('searchInput').value || '').trim().toLowerCase();
     const visibleApps = state.apps.filter(a => matchesQuery(a, q));
-    $('connectionsGrid').innerHTML = visibleApps.map(app => `
+    setHtml($('connectionsGrid'), visibleApps.map(app => `
       <div class="app-card ${app.id === selectedAppId ? 'selected' : ''}" onclick="openAppDetail('${jsq(app.id)}')">
         ${app.removable ? `<button class="app-remove" title="Remove card" onclick="event.stopPropagation(); send('app:remove', {id:'${jsq(app.id)}'})">×</button>` : ''}
         <div class="app-card-top">
@@ -2189,7 +2253,7 @@
       <button class="card-add" onclick="send('app:add')">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
         <span>Add Application</span>
-      </button>`;
+      </button>`);
 
     const routable = state.apps.filter(a => a.routable);
     $('activeCount').textContent = `${routable.filter(a => a.enabled).length} / ${routable.length} routed`;
@@ -2377,7 +2441,7 @@
     $('benchRunBtn').disabled = state.busy;
     $('benchRunBtn').textContent = state.benchRunning ? 'Probing...' : 'Run Benchmark';
     benchProgress('bench');
-    $('benchBody').innerHTML = sortProfiles(state.profiles).map(p => `
+    const bench = capRows('bench', sortProfiles(state.profiles).map(p => ({ keep: !!p.onBridge || !!p.isWinner, html: `
         <tr class="${p.onBridge ? 'is-active' : ''}">
           <td class="mono" style="font-weight:600">${esc(p.host)}${p.isWinner && !p.liveState ? ' <span class="pill info" style="font-size:10px;padding:1px 6px">Winner</span>' : ''}${liveTag(p)}${catTag(p)}</td>
           <td style="color:var(--text-secondary)">${esc(p.region)}</td>
@@ -2387,7 +2451,8 @@
           <td style="text-align:right">
             ${p.onBridge && !state.pendingApply ? '<span class="pill good"><span class="pill-dot"></span>On Bridge</span>' : `<button class="btn btn-sm" ${state.busy ? 'disabled' : ''} onclick="send('profile:use', {profileId:'${jsq(p.id)}'})">Use on Bridge</button>`}
           </td>
-        </tr>`).join('');
+        </tr>` })), 10);
+    setHtml($('benchBody'), bench.html + (bench.more ? '<tr><td colspan="6">' + bench.more + '</td></tr>' : ''));
 
     renderV18();
   }
@@ -2517,6 +2582,44 @@
   }
 
 
+  // ---------- shared list helpers ----------
+  // Which sections the user opened. Kept across renders and restarts.
+  const accOpen = (() => { try { return JSON.parse(localStorage.getItem('aidns.open') || '{}') || {}; } catch (e) { return {}; } })();
+  function saveOpen(k, v) { if (accOpen[k] === v) return; accOpen[k] = v; if (k.startsWith('dns:')) return; try { localStorage.setItem('aidns.open', JSON.stringify(accOpen)); } catch (e) { } }
+  // Replaces a list only when it really changed, and keeps its opened rows open.
+  function setHtml(el, h) {
+    if (el._h === h) return;
+    el.innerHTML = h; el._h = h;
+    el.querySelectorAll('details[data-k]').forEach(d => { const v = accOpen[d.dataset.k]; if (v !== undefined) d.open = v; });
+  }
+  document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k && e.target.isConnected) saveOpen(k, e.target.open); }, true);
+  function setFold(key, open) {
+    const p = document.querySelector('[data-fold="' + key + '"]'); if (!p) return;
+    p.classList.toggle('folded', !open);
+    p.querySelector('.fold-btn').setAttribute('aria-expanded', String(open));
+    saveOpen('fold:' + key, open);
+  }
+  document.querySelectorAll('.panel[data-fold]').forEach(p => {
+    const key = p.dataset.fold, head = p.firstElementChild, b = document.createElement('button');
+    b.className = 'fold-btn'; b.type = 'button'; b.setAttribute('aria-label', 'Show or hide');
+    p.querySelector('.section-title').prepend(b);
+    head.addEventListener('click', e => {
+      const hit = e.target.closest('button,input,label,a,select');
+      if (hit && hit !== b) return;
+      setFold(key, p.classList.contains('folded'));
+    });
+    setFold(key, !!accOpen['fold:' + key]);
+  });
+  const showAll = new Set();
+  function toggleAll(k) { if (!showAll.delete(k)) showAll.add(k); renderAll(); }
+  // First n rows (the ones marked keep always stay) and a button for the rest.
+  function capRows(k, rows, n) {
+    if (rows.length <= n + 2) return { html: rows.map(r => r.html).join(''), more: '' };
+    const all = showAll.has(k); let left = n - rows.filter(r => r.keep).length;
+    const list = all ? rows : rows.filter(r => r.keep || left-- > 0);
+    return { html: list.map(r => r.html).join(''), more: '<div class="more-row"><button class="btn btn-sm" onclick="toggleAll(\'' + k + '\')">' + (all ? 'Show fewer' : 'Show all ' + rows.length) + '</button></div>' };
+  }
+
   let adnsSel = null;
   function adnsCur() { const a = state && state.adns; if (!a) return null; return a.adapters.find(x => x.index === adnsSel) || a.adapters[0] || null; }
   // IPv4 only: four numbers 0-255, no leading zeros; typing anything else is dropped
@@ -2547,54 +2650,86 @@
   }
   function adnsTest() { send('adns:test', { extra: [$('adnsP1').value.trim(), $('adnsP2').value.trim()].filter(Boolean) }); }
   function adnsFill(p1, p2) { $('adnsP1').value = p1 || ''; $('adnsP2').value = p2 || ''; adnsCheck(); }
-  function adnsResult(ip) {
-    const t = (state.adns.tests || []).find(x => x.server === ip);
-    if (!t) return '<span style="color:var(--text-muted)">—</span>';
-    if (!t.answered) return '<span style="color:var(--bad,#dc2626)">no answer</span>';
-    const okAll = t.answered === t.total && !t.bogus;
-    const col = okAll ? 'var(--good,#16a34a)' : 'var(--warn,#d97706)';
-    const apps = (t.apps || []).map(a => { const v = HV[a.verdict] || ['muted', a.verdict]; return '<span class="pill ' + v[0] + '" style="font-size:10px;padding:1px 6px" title="' + esc(a.detail) + '">' + esc(a.label) + (a.verdict === 'works' ? ' ✓' : ' · ' + esc(v[1])) + '</span>'; }).join(' ');
-    return '<span style="color:' + col + '" title="' + esc((t.failed || []).join(', ')) + '">' + t.ms + ' ms · ' + (t.answered - t.bogus) + '/' + t.total + (t.bogus ? ' · ' + t.bogus + ' blocked' : '') + '</span>' + (apps ? '<div style="margin-top:2px;display:flex;gap:4px">' + apps + '</div>' : '');
+  const DNS_APPS = [['claude', 'Claude'], ['antigravity', 'Antigravity'], ['gemini', 'Gemini'], ['chatgpt', 'ChatGPT'], ['codex', 'Codex']];
+  let dnsFilter = '';
+  function setDnsFilter(k) { dnsFilter = dnsFilter === k ? '' : k; renderAdns(); }
+  const dnsTest = ip => ((state.adns.tests || []).find(x => x.server === ip)) || null;
+  const dnsVerdict = (ip, k) => { const t = dnsTest(ip); return (t && (t.apps || []).find(x => x.key === k)) || null; };
+  // One preset = one or two servers: ok when every tested server works, part when only one does.
+  function dnsCell(ips, k) {
+    const v = ips.map(ip => dnsVerdict(ip, k)).filter(Boolean);
+    if (!v.length) return 'na';
+    const ok = v.filter(x => x.verdict === 'works').length;
+    return ok === ips.length ? 'ok' : ok ? 'part' : 'no';
+  }
+  function dnsSpeed(ips) {
+    const t = ips.map(dnsTest).filter(Boolean);
+    if (!t.length) return '<span style="color:var(--text-muted)">—</span>';
+    const up = t.filter(x => x.answered);
+    if (!up.length) return '<span style="color:var(--danger)">no answer</span>';
+    const clean = up.length === ips.length && up.every(x => x.answered === x.total && !x.bogus);
+    return '<span style="color:' + (clean ? 'var(--good)' : 'var(--warn)') + '">' + Math.min(...up.map(x => x.ms)) + ' ms</span>';
+  }
+  function dnsServerDetail(ip) {
+    const t = dnsTest(ip);
+    let r = '<span class="mono">' + esc(ip) + '</span>';
+    if (!t) return '<div class="dns-srv">' + r + '<span>not tested yet</span></div>';
+    if (!t.answered) return '<div class="dns-srv">' + r + '<span style="color:var(--danger)">no answer</span></div>';
+    r += '<span>' + t.ms + ' ms · ' + (t.answered - t.bogus) + '/' + t.total + (t.bogus ? ' · ' + t.bogus + ' blocked' : '') + '</span>';
+    r += (t.apps || []).map(a => { const v = HV[a.verdict] || ['muted', a.verdict]; return '<span class="pill ' + v[0] + '" title="' + esc(a.detail) + '"><span>' + esc(a.label) + '</span><span>' + esc(v[1]) + '</span></span>'; }).join('');
+    return '<div class="dns-srv">' + r + '</div>' + ((t.failed || []).length ? '<div><span>Failed names:</span> <span data-notr>' + esc(t.failed.join(', ')) + '</span></div>' : '');
   }
   function renderAdns() {
     const a = state && state.adns; if (!a) return;
     if (adnsSel === null && a.adapters.length) adnsSel = a.adapters[0].index;
     const cur = adnsCur();
-    const cards = a.adapters.map(x => '<div class="adns-card' + (cur && x.index === cur.index ? ' sel' : '') + '" onclick="adnsSel=' + x.index + ';renderAdns()">'
+    const card = x => '<div class="adns-card' + (cur && x.index === cur.index ? ' sel' : '') + '" onclick="adnsSel=' + x.index + ';renderAdns()">'
       + '<div class="meta"><b>' + esc(x.name) + '</b> · ' + esc(x.kind) + (x.primary ? ' <span class="pill good" style="font-size:10.5px">internet</span>' : x.up ? '' : ' <span class="pill muted" style="font-size:10.5px">down</span>')
       + '<div>' + esc(x.desc) + '</div></div>'
-      + '<div class="ips">' + (x.dns.length ? x.dns.map(esc).join('<br>') : '—') + '<div style="font-size:11px;color:var(--text-muted);font-family:inherit">' + (x.dhcp ? 'Automatic' : 'Set manually') + '</div></div></div>').join('');
-    const ah = cards || '<div style="font-size:12px;color:var(--text-muted)">No network adapters found.</div>';
-    if ($('adnsAdapters').dataset.h !== ah) { $('adnsAdapters').innerHTML = ah; $('adnsAdapters').dataset.h = ah; }
+      + '<div class="ips">' + (x.dns.length ? x.dns.map(esc).join('<br>') : '—') + '<div style="font-size:11px;color:var(--text-muted);font-family:inherit">' + (x.dhcp ? 'Automatic' : 'Set manually') + '</div></div></div>';
+    const shown = a.adapters.filter(x => x.up || x.primary || x === cur), idle = a.adapters.filter(x => !shown.includes(x));
+    const ah = (shown.map(card).join('') + (idle.length ? '<details class="acc" data-k="adnsIdle"><summary>Inactive adapters <span class="acc-n">' + idle.length + '</span></summary><div class="acc-body adns-adapters">' + idle.map(card).join('') + '</div></details>' : '')) || '<div style="font-size:12px;color:var(--text-muted)">No network adapters found.</div>';
+    setHtml($('adnsAdapters'), ah);
     $('adnsTarget').textContent = cur ? cur.name : '';
     if (cur && $('adnsP1').dataset.for !== String(cur.index)) { $('adnsP1').dataset.for = String(cur.index); adnsFill(cur.dhcp ? '' : cur.dns[0], cur.dhcp ? '' : cur.dns[1]); }
     $('adnsAuto').disabled = a.busy || !cur; adnsCheck();
-    // which presets make each app work (from the last test): any server of the preset that passed the real HTTPS + region check
-    const works = { claude: [], antigravity: [], gemini: [], chatgpt: [], codex: [] };
-    const verdictOf = (ip, k) => { const r = (a.tests || []).find(x => x.server === ip); const v = r && (r.apps || []).find(x => x.key === k); return v ? v.verdict : null; };
-    a.presets.forEach(p => { if (!p.primary) return; Object.keys(works).forEach(k => { if ([p.primary, p.alternate].some(ip => ip && verdictOf(ip, k) === 'works')) works[k].push(p.name); }); });
-    const wl = [['claude', 'Claude'], ['antigravity', 'Antigravity'], ['gemini', 'Gemini API'], ['chatgpt', 'ChatGPT'], ['codex', 'Codex / OpenAI API']];
-    const wh = a.testTime ? wl.map(([k, l]) => '<div><b>' + esc(l) + '</b> ' + (works[k].length ? works[k].map(n => '<span class="pill good" style="font-size:10.5px;margin-right:4px">' + esc(n) + '</span>').join('') : '<span style="color:var(--bad,#dc2626)">' + esc('no preset works right now') + '</span>') + '</div>').join('') : '';
-    $('adnsWorks').style.display = wh ? 'flex' : 'none';
-    if ($('adnsWorks').dataset.h !== wh) { $('adnsWorks').innerHTML = (wh ? '<div style="color:var(--text-muted);font-size:11.5px">' + esc('Works right now with:') + '</div>' : '') + wh; $('adnsWorks').dataset.h = wh; }
     $('adnsTestBtn').disabled = a.busy;
     $('adnsTestBtn').textContent = a.busy ? 'Working…' : (a.testTime ? 'Test again' : 'Test all');
-    if (a.testTime) $('adnsTestSub').textContent = 'Tested at ' + a.testTime + '. Speed is the median reply time; "blocked" means the server answered with a fake/empty address. Hover a result for details.';
-    const rows = [];
-    if (cur && cur.dns.length) rows.push('<tr class="vp-sel"><td><b>Current</b> <span style="font-size:11px;color:var(--text-muted)">' + (cur.dhcp ? 'from router' : 'manual') + '</span></td><td class="mono">' + cur.dns.map(esc).join('<br>') + '</td><td>' + cur.dns.map(adnsResult).join('<br>') + '</td><td></td></tr>');
-    a.presets.forEach(p => {
-      const isCur = cur && (p.kind === 'auto' ? cur.dhcp : (!cur.dhcp && cur.dns[0] === p.primary && (cur.dns[1] || '') === p.alternate));
-      const tag = { smart: '<span class="pill info" style="font-size:10.5px">smart DNS</span>', secure: '<span class="pill good" style="font-size:10.5px">filtering</span>', custom: '<span class="pill muted" style="font-size:10.5px">yours</span>' }[p.kind] || '';
-      const btn = p.kind === 'auto'
-        ? '<button class="btn btn-sm" ' + (a.busy || !cur ? 'disabled' : '') + ' onclick="adnsApply(true)">Apply</button>'
-        : '<button class="btn btn-sm" onclick="adnsFill(\'' + p.primary + '\',\'' + p.alternate + '\')">Fill</button> <button class="btn btn-sm" ' + (a.busy || !cur ? 'disabled' : '') + ' onclick="adnsFill(\'' + p.primary + '\',\'' + p.alternate + '\');adnsApply()">Apply</button>'
-          + (p.custom ? ' <button class="btn btn-sm" title="Delete preset" onclick="send(\'adns:deletePreset\',{name:\'' + jsq(p.name) + '\'})">✕</button>' : '');
-      rows.push('<tr' + (isCur ? ' class="vp-sel"' : '') + '><td><b>' + esc(p.name) + '</b> ' + tag + (isCur ? ' <span class="pill good" style="font-size:10.5px">in use</span>' : '') + '<div style="font-size:11.5px;color:var(--text-muted)">' + esc(p.note) + '</div></td>'
-        + '<td class="mono">' + (p.primary ? esc(p.primary) + (p.alternate ? '<br>' + esc(p.alternate) : '') : '—') + '</td>'
-        + '<td>' + (p.primary ? adnsResult(p.primary) + (p.alternate ? '<br>' + adnsResult(p.alternate) : '') : '') + '</td><td style="white-space:nowrap">' + btn + '</td></tr>');
+    if (a.testTime) $('adnsTestSub').textContent = 'Tested at ' + a.testTime + '. Click a row for details.';
+    const ipsOf = p => [p.primary, p.alternate].filter(Boolean);
+    const list = a.presets.map(p => ({ p, ips: ipsOf(p), cur: !!cur && (p.kind === 'auto' ? cur.dhcp : (!cur.dhcp && cur.dns[0] === p.primary && (cur.dns[1] || '') === p.alternate)) }));
+    if (cur && cur.dns.length && !list.some(x => x.cur && x.p.kind !== 'auto')) {
+      const auto = list.find(x => x.cur);
+      if (auto) auto.ips = cur.dns.slice(0, 2);   // automatic: show what the router hands out
+      else list.unshift({ p: { id: 'current', name: 'Current', kind: 'current', note: 'Set manually on this adapter.' }, ips: cur.dns.slice(0, 2), cur: true });
+    }
+    list.forEach(x => { x.cells = DNS_APPS.map(([k]) => dnsCell(x.ips, k)); x.score = x.cells.reduce((n, c) => n + (c === 'ok' ? 2 : c === 'part' ? 1 : 0), 0); });
+    list.sort((x, y) => (y.cur - x.cur) || (a.testTime ? y.score - x.score : 0));
+    const works = i => list.filter(x => x.p.kind !== 'current' && (x.cells[i] === 'ok' || x.cells[i] === 'part'));
+    if (!a.testTime) dnsFilter = '';
+    $('adnsFilter').style.display = a.testTime ? '' : 'none';
+    setHtml($('adnsFilter'), '<button class="sort-tab' + (dnsFilter ? '' : ' active') + '" onclick="setDnsFilter(\'\')">All</button>'
+      + DNS_APPS.map(([k, l], i) => { const n = works(i).length; return '<button class="sort-tab' + (dnsFilter === k ? ' active' : '') + '" title="Show only presets that work with it" onclick="setDnsFilter(\'' + k + '\')"><span>' + l + '</span><b' + (n ? '' : ' class="zero"') + '>' + n + '</b></button>'; }).join(''));
+    const fi = DNS_APPS.findIndex(([k]) => k === dnsFilter), vis = fi < 0 ? list : works(fi);
+    const SIGN = { ok: ['✓', 'Works'], part: ['½', 'Works on one of the two servers'], no: ['✕', 'Does not work'], na: ['·', 'Not tested'] };
+    const TAG = { smart: ['info', 'smart DNS'], secure: ['good', 'filtering'], custom: ['muted', 'yours'] };
+    const off = a.busy || !cur ? 'disabled' : '';
+    const rows = vis.map(({ p, ips, cur: isCur, cells }) => {
+      const tag = TAG[p.kind] ? ' <span class="pill ' + TAG[p.kind][0] + '" style="font-size:10px;padding:1px 6px">' + TAG[p.kind][1] + '</span>' : '';
+      const fill = "adnsFill('" + jsq(p.primary || '') + "','" + jsq(p.alternate || '') + "')";
+      const act = isCur ? '<span class="pill good" style="font-size:10.5px">in use</span>'
+        : '<button class="btn btn-sm" ' + off + ' onclick="' + (p.kind === 'auto' ? 'adnsApply(true)' : fill + ';adnsApply()') + '">Apply</button>';
+      const extra = p.primary ? '<div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="' + fill + '">Copy to the edit boxes</button>'
+        + (p.custom ? '<button class="btn btn-sm" onclick="send(\'adns:deletePreset\',{name:\'' + jsq(p.name) + '\'})">Delete preset</button>' : '') + '</div>' : '';
+      return { keep: isCur, html: '<details class="acc dns-row' + (isCur ? ' cur' : '') + '" data-k="dns:' + esc(p.id) + '"><summary class="dns-line">'
+        + '<span class="nm" title="' + esc(p.name) + '"><b>' + esc(p.name.replace(/ \(smart DNS.*\)$/, '')) + '</b>' + tag + '</span>'
+        + '<span class="mono ip">' + esc(ips[0] || '—') + '</span><span>' + dnsSpeed(ips) + '</span>'
+        + cells.map((c, i) => '<span class="c"><span class="vd ' + c + '" title="' + SIGN[c][1] + '" aria-label="' + SIGN[c][1] + '">' + SIGN[c][0] + '</span></span>').join('')
+        + '<span class="act">' + act + '</span></summary><div class="dns-det">' + (p.note ? '<div>' + esc(p.note) + '</div>' : '') + ips.map(dnsServerDetail).join('') + extra + '</div></details>' };
     });
-    const h = rows.join('');
-    if ($('adnsBody').dataset.h !== h) { $('adnsBody').innerHTML = h; $('adnsBody').dataset.h = h; }
+    const cap = capRows('dns', rows, 8);
+    setHtml($('adnsBody'), '<div class="dns-line dns-head"><span></span><span>Preset</span><span class="ip">Server</span><span>Speed</span>' + DNS_APPS.map(x => '<span class="c">' + x[1] + '</span>').join('') + '<span></span></div>'
+      + (cap.html || '<div style="padding:12px 10px;font-size:12.5px;color:var(--text-muted)">No preset works with it right now.</div>') + cap.more);
   }
 
 
@@ -2821,6 +2956,7 @@
     $('catBtn').textContent = c && c.busy ? 'Loading…' : 'Refresh';
     if (!c) { $('catBody').innerHTML = '<tr><td colspan="5" style="color:var(--text-muted)">Not loaded yet — press Refresh.</td></tr>'; return; }
     $('catSub').textContent = (c.error ? c.error + ' · ' : '') + 'Updated ' + (c.time || 'never') + ' · ' + c.matched + ' of AI DNS resolvers found in the catalog · ' + c.fresh.length + ' endpoints AI DNS does not carry.';
+    $('catInfo').textContent = c.fresh.length;
     const order = { confirmed: 0, experimental: 1, unavailable: 2 };
     const rows = c.fresh.slice().sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3)).map(e => {
       const bad = e.status === 'unavailable' || e.reach === 'unreachable';
@@ -2956,13 +3092,14 @@
     const rows = (z.strategies || []).map(s => {
       const cur = z.running && s.name === z.current, sel = s.name === pick;
       const testingNow = testing && z.testCurrent === s.name;
-      return `<div class="zp-row${cur ? ' cur' : ''}" style="${sel && !cur ? 'box-shadow:inset 3px 0 0 #5865F2' : ''}">
+      return { keep: cur || sel || s.best || testingNow || zpChecked.has(s.name), html: `<div class="zp-row${cur ? ' cur' : ''}" style="${sel && !cur ? 'box-shadow:inset 3px 0 0 #5865F2' : ''}">
         <div class="zp-name" title="${esc(s.name)}"><input type="checkbox" class="zp-chk" data-strat="${esc(s.name)}" ${zpChecked.has(s.name)?'checked':''} onchange="zpToggle('${jsq(s.name)}',this.checked)" style="margin-right:6px"><span style="cursor:pointer" onclick="send('zapret:select',{name:'${jsq(s.name)}'})">${esc(zpShort(s.name))}${s.best ? ' <span class="pill good" style="font-size:10px;padding:1px 6px">best</span>' : ''}${cur ? ' <span class="pill info" style="font-size:10px;padding:1px 6px">running</span>' : ''}${testingNow ? ' <span class="pill info" style="font-size:10px;padding:1px 6px">testing</span>' : ''}</span></div>
         <div>${s.tested && !s.started ? '<span class="zp-v fail">No start</span>' : zpVerdict(s.discord)}</div><div>${zpVerdict(s.youtube)}</div>
         <div class="mono" style="font-size:11px;color:var(--text-muted)">${s.tested ? s.ok + '/' + s.total : '—'}</div>
         <div style="text-align:right"><button class="btn btn-sm" ${busy || !z.packOk ? 'disabled' : ''} onclick="send('zapret:start',{name:'${jsq(s.name)}'})">${cur ? 'Restart' : 'Use'}</button></div>
-      </div>`; }).join('');
-    $('zpList').innerHTML = `<div class="zp-row head"><div><input type="checkbox" id="zpAllChk" onchange="zpToggleAll(this.checked)" title="Select all"> Strategy</div><div>Discord</div><div>YouTube</div><div>Checks</div><div></div></div>` + (rows || '<div class="zp-row"><div style="color:var(--text-muted)">No strategies</div></div>');
+      </div>` }; });
+    const zpCap = capRows('zp', rows, 8);
+    setHtml($('zpList'), `<div class="zp-row head"><div><input type="checkbox" id="zpAllChk" onchange="zpToggleAll(this.checked)" title="Select all"> Strategy</div><div>Discord</div><div>YouTube</div><div>Checks</div><div></div></div>` + (zpCap.html || '<div class="zp-row"><div style="color:var(--text-muted)">No strategies</div></div>') + zpCap.more);
     { const all = $('zpAllChk'); if (all) all.checked = (z.strategies||[]).length>0 && zpChecked.size===(z.strategies||[]).length; } zpSyncSelBtn();
   }
   function renderTg() {
@@ -3062,10 +3199,10 @@
     if (!r) return;
     const tone = { good: 'var(--good)', warn: 'var(--warn)', info: 'var(--info)' }[r.tone] || 'var(--text-muted)';
     $('tgRouteVerdict').innerHTML = `<span style="color:${tone};font-weight:600">${esc(r.verdict)}</span> <span style="color:var(--text-muted)">· ${esc(r.time)}</span>`;
-    $('tgRouteBody').innerHTML = (r.rows || []).map(x => `<tr>
+    setHtml($('tgRouteBody'), (r.rows || []).map(x => `<tr>
       <td>${esc(x.route)}</td><td style="color:var(--text-muted)">${esc(x.usedFor)}</td>
       <td>${msCell(x.tcpMs)}</td><td>${msCell(x.ok ? x.tlsMs : -1)}</td>
-      <td>${x.ok ? '<span class="pill good"><span class="pill-dot"></span>OK</span>' : `<span class="pill warn"><span class="pill-dot"></span>${esc(x.error || 'Failed')}</span>`}</td></tr>`).join('');
+      <td>${x.ok ? '<span class="pill good"><span class="pill-dot"></span>OK</span>' : `<span class="pill warn"><span class="pill-dot"></span>${esc(x.error || 'Failed')}</span>`}</td></tr>`).join(''));
   }
   function deepRepair() {
     if (!confirm('Deep repair resets Winsock and the TCP/IP stack (netsh winsock reset, netsh int ip reset).\n\nIt needs a restart, and some VPN apps must be reinstalled or reconnected afterwards. Use it only if Quick repair did not help.\n\nContinue?')) return;
@@ -3090,12 +3227,12 @@
     if (!r) return;
     $('netVerdict').innerHTML = `<div class="verdict ${esc(r.tone)}"><div style="min-width:0"><div class="verdict-title">${esc(r.verdict)}</div><div class="verdict-sub">Checked ${esc(r.time)}</div></div></div>`;
     const P = { good: ['good', 'OK'], warn: ['warn', 'Problem'], info: ['info', 'Note'], muted: ['muted', '—'] };
-    $('netBody').innerHTML = (r.checks || []).map(c => { const p = P[c.tone] || P.muted; return `<tr>
+    setHtml($('netBody'), (r.checks || []).map(c => { const p = P[c.tone] || P.muted; return `<tr>
       <td style="width:190px;font-weight:600">${esc(c.title)}</td><td style="color:var(--text-muted)">${esc(c.detail)}</td>
-      <td style="width:100px"><span class="pill ${p[0]}"><span class="pill-dot"></span>${p[1]}</span></td></tr>`; }).join('');
+      <td style="width:100px"><span class="pill ${p[0]}"><span class="pill-dot"></span>${p[1]}</span></td></tr>`; }).join(''));
   }
   function openPorts() {
-    setView('settings');
+    setView('settings'); setFold('ports', true);
     setTimeout(() => { const el = $('portsPanel'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
   }
   function renderPorts() {
@@ -3103,20 +3240,29 @@
     const btn = $('portsBtn');
     btn.disabled = busy;
     btn.innerHTML = busy ? '<span class="spinner"></span> Scanning…' : (r ? 'Scan again' : 'Scan');
-    $('portsWrap').style.display = r ? '' : 'none';
-    if (!r) { $('portsFoot').textContent = ''; return; }
-    const all = $('portsAll').checked;
-    const rows = (r.rows || []).filter(x => all || x.group !== 'windows');
+    if (!r) { $('portsFoot').textContent = ''; $('portsInfo').textContent = ''; return; }
+    // one line per program, its ports as chips; three groups, only the interesting one starts open
     const G = { ours: 'good', proxy: 'info', dns: 'info' };
-    $('portsBody').innerHTML = rows.map(x => `<tr>
-      <td class="mono">${x.port}</td><td style="color:var(--text-muted)">${esc(x.proto)}</td>
-      <td>${esc(x.process)} <span style="color:var(--text-muted);font-size:11px">pid ${x.pid}</span></td>
-      <td>${x.label ? (G[x.group] ? `<span class="pill ${G[x.group]}"><span class="pill-dot"></span>${esc(x.label)}</span>` : esc(x.label)) : ''}</td>
-      <td style="color:var(--text-muted)">${esc(x.bind === 'all' ? 'all networks' : x.bind)}</td></tr>`).join('');
-    const hidden = (r.rows || []).length - rows.length;
+    const groups = [['net', 'Proxies and DNS', []], ['other', 'Other programs', []], ['win', 'Windows services', []]];
+    (r.rows || []).forEach(x => {
+      const g = groups[G[x.group] ? 0 : x.group === 'windows' ? 2 : 1][2];
+      let p = g.find(y => y.name === x.process && y.group === x.group);
+      if (!p) g.push(p = { name: x.process, group: x.group, labels: [], pids: [], ports: new Map() });
+      if (x.label && !p.labels.includes(x.label)) p.labels.push(x.label);
+      if (!p.pids.includes(x.pid)) p.pids.push(x.pid);
+      const k = x.port + x.proto, had = p.ports.get(k);
+      if (!had || x.bind === 'all') p.ports.set(k, x);
+    });
+    const progs = groups.reduce((n, g) => n + g[2].length, 0);
+    $('portsInfo').textContent = progs + ' programs · ' + (r.rows || []).length + ' ports';
+    setHtml($('portsBody'), groups.filter(g => g[2].length).map(([k, title, list]) => `<details class="acc" data-k="ports:${k}"${k === 'net' ? ' open' : ''}><summary>${title} <span class="acc-n">${list.length}</span></summary><div class="acc-body">`
+      + list.map(p => `<div class="port-row"><div class="port-name" title="${esc(p.name)} · pid ${p.pids.join(', ')}" data-notr>${esc(p.name)}</div><div class="port-chips">`
+        + [...p.ports.values()].map(x => `<span class="port-chip${x.bind === 'all' ? ' all' : ''}" title="${esc(x.bind === 'all' ? 'all networks' : x.bind)}">${x.port}<i>${esc(x.proto)}</i></span>`).join('')
+        + p.labels.filter(l => l !== p.name).map(l => G[p.group] ? `<span class="pill ${G[p.group]}" style="font-size:10.5px;padding:1px 7px">${esc(l)}</span>` : `<span style="color:var(--text-muted);font-size:11.5px">${esc(l)}</span>`).join('') + '</div></div>').join('')
+      + '</div></details>').join(''));
     const f = r.filters || [];
     $('portsFoot').textContent = (f.length ? 'Packet filters running (no port): ' + f.join(', ') + '.' : 'No packet filter (zapret / GoodbyeDPI) is running.')
-      + (hidden > 0 ? ` ${hidden} Windows service port(s) hidden.` : '') + ` Scanned ${r.time}.`;
+      + ` Scanned ${r.time}.`;
     // Telegram Port field: say who holds the chosen port
     if (state.tg) {
       const h = (r.rows || []).find(x => x.proto === 'TCP' && x.port === state.tg.port && x.group !== 'ours');
@@ -3438,7 +3584,7 @@
     'Busy ports': 'Занятые порты', 'Ports in use': 'Занятые порты', 'Scan': 'Сканировать', 'Scan again': 'Сканировать снова', 'Scanning…': 'Сканирование…',
     'Show Windows services': 'Показать службы Windows', 'Proto': 'Протокол', 'Program': 'Программа', 'What it is': 'Что это', 'Listens on': 'Слушает',
     'all networks': 'все сети', 'localhost': 'только этот ПК',
-    'Which program holds which port — Telegram proxies, NetZapret, v2rayN, Clash, local DNS. Two programs cannot listen on the same port. zapret and GoodbyeDPI hold no port: they filter packets and are listed below the table.': 'Какая программа держит какой порт — прокси Telegram, NetZapret, v2rayN, Clash, локальный DNS. Две программы не могут слушать один порт. zapret и GoodbyeDPI портов не занимают: они фильтруют пакеты и указаны под таблицей.',
+
     'Chats and media on DC2': 'Чаты и медиа на DC2', 'Chats and media on DC4': 'Чаты и медиа на DC4', 'DC1/3/5, fallback for all': 'DC1/3/5, запасной для всех', 'Your private route': 'Ваш личный маршрут', 'Proxy engine not installed': 'Движок прокси не установлен', 'Engine missing': 'Нет движка', 'Import found copy': 'Импорт найденной копии',
     'AI DNS uses tg-ws-proxy-rs (MIT). Import it from a local NetZapret folder or pick tg-ws-proxy.exe.': 'AI DNS использует tg-ws-proxy-rs (MIT). Импортируйте из папки NetZapret или выберите tg-ws-proxy.exe.',
     'Keep AI DNS running (tray is fine). Closing AI DNS stops the proxy; Telegram then falls back to a direct connection.': 'Держите AI DNS запущенным (можно в трее). Закрытие AI DNS останавливает прокси; Telegram вернётся к прямому подключению.',
@@ -3511,9 +3657,72 @@
     'Stopping zapret…': 'Остановка zapret…', 'zapret stopped': 'zapret остановлен', 'VPN revive off': 'Оживление VPN выключено',
     'Windows NRPT routes': 'Windows NRPT направляет', 'DNS domains': 'DNS-домены', 'Try:': 'Пример:',
     ', not processes. This app has no AI domains assigned, so AI DNS does not change how it resolves names — the card only launches it and shows when it is running. AI traffic from built-in apps and browser cards is routed by domain regardless of which program sends it.': ', а не процессы. У этого приложения нет ИИ-доменов, поэтому AI DNS не меняет, как оно разрешает имена, — карточка только запускает его и показывает, запущено ли оно. ИИ-трафик встроенных приложений и карточек браузеров направляется по домену, независимо от программы.',
+    // v2.3 lists
+    'Checked 2026-12-08: answers Claude and Google with their real addresses, so it does NOT unblock Claude or Antigravity.': 'Проверено 08.12.2026: отдаёт настоящие адреса Claude и Google, поэтому НЕ открывает Claude и Antigravity.',
+    'Checked 2026-12-08: blocks Claude (answers 0.0.0.0) and gives Google real addresses. Games only.': 'Проверено 08.12.2026: блокирует Claude (отвечает 0.0.0.0), для Google даёт настоящие адреса. Только для игр.',
+    'Checked 2026-12-09: these addresses answer only encrypted DNS (DoH), not plain port 53, on some networks; if the test says "no answer", use the api.magicinfo.art bridge profile instead.': 'Проверено 09.12.2026: в некоторых сетях эти адреса отвечают только по шифрованному DNS (DoH), а не по порту 53. Если тест пишет «нет ответа», используйте профиль моста api.magicinfo.art.',
+    'Same server as the luma.dagami.ru bridge profile; alternate is Bezmezhau Sync. Unblocks Claude and Antigravity/Gemini.': 'Тот же сервер, что в профиле моста luma.dagami.ru; запасной — Bezmezhau Sync. Открывает Claude и Antigravity/Gemini.',
+    'Free tier unblocks Claude only; Google/Gemini get their real (region-blocked) addresses.': 'Бесплатно открывает только Claude; Google/Gemini получают настоящие адреса (с региональным блоком).',
+    'Your extra blocked countries (optional), e.g. KZ, TR': 'Свои запрещённые страны (необязательно), например KZ, TR',
+    "DNS for this service": "DNS для этого сервиса",
+    "Working resolvers": "Рабочие резолверы",
+    "Response": "Ответ",
+    "Use on Bridge": "Поставить на мост",
+    "confirmed": "подтверждён",
+    "experimental": "экспериментальный",
+    "Strategy": "Стратегия",
+    "Checks": "Проверки",
+    "Partial": "Частично",
+    "running": "работает",
+    "best": "лучшая",
+    "Auto": "Авто",
+    "Virtual adapter": "Виртуальный адаптер",
+    "Use zapret for Claude too (fallback)": "Использовать zapret и для Claude (запасной вариант)",
+    "Off (recommended): zapret never touches Claude/Anthropic, so it can't split Claude's path. Turn on only if Claude does not connect without it — Location Guard rechecks right after.": "Выкл (рекомендуется): zapret не трогает Claude/Anthropic и не разделяет путь Claude. Включайте, только если без него Claude не подключается — Location Guard сразу перепроверит.",
+    "Browser still shows old errors? Browsers keep their own DNS cache. Chrome / Edge / Brave / Yandex: open": "Браузер всё ещё показывает старые ошибки? У браузеров свой кэш DNS. Chrome / Edge / Brave / Яндекс: откройте",
+    "→ Clear host cache, then the": "→ Clear host cache, затем вкладка",
+    "tab → Flush socket pools. Firefox:": "→ Flush socket pools. Firefox:",
+    "→ Clear DNS Cache. If the browser's Secure DNS is set to a custom provider, set it back to default. Click a link to copy it.": "→ Clear DNS Cache. Если в браузере задан свой безопасный DNS, верните значение по умолчанию. Нажмите на ссылку, чтобы скопировать.",
+    "When your VPN app says \"Subscription data was not received\", the panel's address is usually poisoned or reset by the home provider. Paste the subscription link: AI DNS tries direct, then encrypted DNS (Cloudflare, Google, smart DNS), then your system proxy, and hands you the list.": "Если VPN-приложение пишет, что данные подписки не получены, домашний провайдер обычно подменяет или сбрасывает адрес панели. Вставьте ссылку подписки: AI DNS попробует напрямую, затем через шифрованный DNS (Cloudflare, Google, умный DNS), затем через системный прокси и отдаст вам список.",
+    "Hysteria 2 runs over": "Hysteria 2 работает через",
+    ". Many home providers throttle or drop UDP to foreign servers, while mobile networks let it through. No DNS setting can fix that.": ". Многие домашние провайдеры режут или блокируют UDP к зарубежным серверам, а мобильные сети пропускают. Настройками DNS это не исправить.",
+    "Prefer the": "Лучше взять",
+    "config (Hy2-Salamander-8443). Its obfuscation hides the QUIC fingerprint the provider filters.": "(Hy2-Salamander-8443): обфускация скрывает отпечаток QUIC, который фильтрует провайдер.",
+    "If Hysteria still fails, use": "Если Hysteria всё равно не работает, используйте",
+    "at home. They run over TCP and look like normal HTTPS.": "дома. Они идут по TCP и выглядят как обычный HTTPS.",
+    "Fetch the subscription": "Загружайте подписку",
+    "while connected": "при включённом подключении",
+    "through a working config (Happ: update subscription with the VPN on), or use Fetch above.": "через рабочий конфиг (Happ: обновить подписку при включённом VPN) или кнопкой «Загрузить» выше.",
+    "GitHub Desktop, Steam or any other app can use your provider's normal DNS instead. See the Direct apps page.": "GitHub Desktop, Steam и любые другие программы могут использовать обычный DNS провайдера. См. страницу «Прямые приложения».",
+    "Windows picks DNS by domain, not by program, so an app is matched by the domains it uses. Domains the Bridge routes (Claude, Gemini, OpenAI) stay with the Bridge and are shown dashed. A VPN or system proxy still carries these apps if it is on.": "Windows выбирает DNS по домену, а не по программе, поэтому приложение определяется по его доменам. Домены моста (Claude, Gemini, OpenAI) остаются за мостом и показаны пунктиром. Если включён VPN или системный прокси, приложения всё равно идут через него.",
+    "Blocks Claude's connections in Windows Firewall when the location is unsafe, or when the bridge is off and the connection can't be verified (the app stays open). A working connection from an allowed location is never blocked. The firewall rule stays in place while AI DNS is closed.": "Блокирует подключения Claude в брандмауэре Windows, когда локация небезопасна или мост выключен и подключение нельзя проверить (само приложение не закрывается). Рабочее подключение из разрешённой страны не блокируется. Правило действует и при закрытом AI DNS.",
+    "Guard off — Claude is not protected": "Защита выключена — Claude не защищён",
+    "Location Guard (what Anthropic sees)": "Location Guard (что видит Anthropic)",
+    "Asks Anthropic's own edge which IP and country it sees (with or without the bridge). Blocked country, local IP, Tor, split paths, real IP leaking or API 403 → Claude's connection is blocked. A check that can't run does not block.": "Спрашивает у сервера Anthropic, какой IP и страну он видит (с мостом или без). Запрещённая страна, локальный IP, Tor, разные пути, утечка реального IP или ответ API 403 → подключение Claude блокируется. Если проверку выполнить нельзя, блокировки нет.",
+    "Location guard off": "Проверка локации выключена",
+    "Recheck now": "Проверить сейчас",
+    "Start with admin rights": "Запускать с правами администратора",
+    "One Windows prompt now; afterwards AI DNS starts at sign-in with admin rights, blocks Claude instantly with no prompts and keeps guarding it while AI DNS is closed.": "Один запрос Windows сейчас; дальше AI DNS запускается при входе с правами администратора, мгновенно блокирует Claude без запросов и защищает его, даже когда AI DNS закрыт.",
+    "Off — each Claude block asks for an admin prompt": "Выкл — каждая блокировка Claude требует запроса администратора",
+    "AI DNS Telegram proxy": "Telegram-прокси AI DNS",
+    'Works': 'Работает', 'Region-blocked': 'Блок по региону', 'Blocked': 'Заблокирован', 'No DNS': 'Нет DNS', 'Error': 'Ошибка', 'no answer': 'нет ответа', 'in use': 'используется', 'smart DNS': 'умный DNS', 'Preset': 'Пресет', 'filtering': 'фильтрация', 'yours': 'ваш', 'Current': 'Текущий', '1.0.0.1 (optional)': '1.0.0.1 (необязательно)', 'optional': 'необязательно', 'Your preset': 'Ваш пресет',
+    'Show or hide': 'Показать или скрыть', 'Show fewer': 'Свернуть', 'Inactive adapters': 'Неактивные адаптеры', 'Failed names:': 'Не открылись имена:', 'not tested yet': 'проверки ещё не было',
+    'Test all checks speed and whether each AI service really works through the server. Click a row for details.': '«Проверить все» измеряет скорость и проверяет, работает ли каждый ИИ-сервис через этот сервер. Нажмите на строку, чтобы увидеть подробности.',
+    'Which program holds which port. Two programs cannot listen on the same port. Blue ports accept connections from other devices.': 'Какая программа держит какой порт. Две программы не могут слушать один порт. Синие порты доступны другим устройствам.',
+    'Proxies and DNS': 'Прокси и DNS', 'Other programs': 'Другие программы', 'Windows services': 'Службы Windows', 'Server': 'Сервер', 'Speed': 'Скорость', 'All': 'Все', 'Set manually on this adapter.': 'Задан вручную на этом адаптере.',
+    'Works on one of the two servers': 'Работает на одном из двух серверов', 'Does not work': 'Не работает', 'Not tested': 'Не проверено', 'Show only presets that work with it': 'Показать только подходящие пресеты',
+    'No preset works with it right now.': 'Сейчас с ним не работает ни один пресет.', 'Copy to the edit boxes': 'Подставить в поля', 'Delete preset': 'Удалить пресет',
     'Own Cloudflare Worker removed': 'Свой Cloudflare Worker удалён', 'Interface language: Russian': 'Язык интерфейса: русский'
   };
   const RU_RX = [
+    [/^Same servers? as the (\S+)(?: \/ (\S+))? bridge profiles?\.(.*)$/, (m, a, b, c) => 'Те же серверы, что в профиле моста ' + a + (b ? ' / ' + b : '') + '.' + (c && ' ' + tr(c.trim()))],
+    [/^Packet filters running \(no port\): (.+)\. Scanned (.+)\.$/, 'Работают фильтры пакетов (порт не занимают): $1. Проверено в $2.'],
+    [/^No packet filter \(zapret \/ GoodbyeDPI\) is running\. Scanned (.+)\.$/, 'Фильтры пакетов (zapret / GoodbyeDPI) не запущены. Проверено в $1.'],
+    [/^Always blocked — not supported by Anthropic \((.*)\): (.*)\. Every other country is allowed unless you add it below\.$/, 'Всегда заблокированы — не поддерживаются Anthropic ($1): $2. Остальные страны разрешены, если не добавить их ниже.'],
+    [/^Show all (\d+)$/, 'Показать все: $1'],
+    [/^(\d+) programs · (\d+) ports$/, 'программ: $1 · портов: $2'],
+    [/^(\d+) ms$/, '$1 мс'],
+    [/^Tested at (\S+)\. Click a row for details\.$/, 'Проверено в $1. Нажмите на строку, чтобы увидеть подробности.'],
 
     [/^On #(\d+)$/, 'Вкл №$1'],
     [/^#(\d+) (.+) · running$/, '№$1 $2 · работает'],
@@ -3583,14 +3792,14 @@
     return out;
   }
   // Logs, consoles, addresses and anything marked data-notr stay as they are: they change often and are not UI text.
-  function noTr(el) { return el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || (el.classList && (el.classList.contains('console') || el.classList.contains('log-row') || el.classList.contains('mono'))) || (el.dataset && el.dataset.notr !== undefined); }
+  function noTr(el) { return el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || (el.classList && (el.classList.contains('console') || el.classList.contains('log-row') || (el.classList.contains('mono') && el.tagName !== 'INPUT'))) || (el.dataset && el.dataset.notr !== undefined); }
   const origText = new WeakMap(), origAttrs = new WeakMap();
   const translatedTexts = new Set(), translatedEls = new Set();
-  function trNode(n) {
+  function trNode(n, inside) {   // inside: the parents were already checked
     if (LANG !== 'ru' || !n) return;
     if (n.nodeType === 3) {
       const p = n.parentElement;
-      if (p && p.closest('.console,.log-row,[data-notr]')) return;
+      if (!inside && p && p.closest('.console,.log-row,.mono,[data-notr]')) return;
       const v = n.nodeValue, t = tr(v);
       if (t !== v) {
         if (!origText.has(n)) origText.set(n, v);
@@ -3599,7 +3808,7 @@
       }
       return;
     }
-    if (n.nodeType !== 1 || noTr(n) || (n.closest && n.closest('.console,.log-row,[data-notr]'))) return;
+    if (n.nodeType !== 1 || noTr(n) || (!inside && n.closest('.console,.log-row,[data-notr]'))) return;
     for (const a of ['placeholder', 'title', 'aria-label']) {
       const v = n.getAttribute && n.getAttribute(a);
       if (v) {
@@ -3613,16 +3822,16 @@
         }
       }
     }
-    for (const c of n.childNodes) trNode(c);
+    if (n.tagName === 'TEXTAREA') return;   // what the user typed
+    for (const c of n.childNodes) trNode(c, true);
   }
-  let i18nObs = null, i18nQueue = new Set(), i18nQueued = false;
+  let i18nObs = null, i18nQueue = new Set();
   function applyLang() {
     if (LANG !== 'ru') return;
     document.documentElement.lang = 'ru';
     trNode(document.body);
     if (!i18nObs) {
       const flush = () => {
-        i18nQueued = false;
         const q = i18nQueue; i18nQueue = new Set();
         if (LANG !== 'ru') return;
         q.forEach(n => { if (n.isConnected) trNode(n); });
@@ -3631,14 +3840,14 @@
       i18nObs = new MutationObserver(ms => {
         if (LANG !== 'ru') return;
         for (const m of ms) { if (m.type === 'childList') m.addedNodes.forEach(n => i18nQueue.add(n)); else i18nQueue.add(m.target); }
-        if (!i18nQueued && i18nQueue.size) { i18nQueued = true; requestAnimationFrame(flush); }
+        if (i18nQueue.size) flush();   // still before the next paint, so English never flashes
       });
     }
     i18nObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
   }
   function restoreEn() {
     if (i18nObs) { i18nObs.disconnect(); i18nObs.takeRecords(); }
-    i18nQueue.clear(); i18nQueued = false;
+    i18nQueue.clear();
     document.documentElement.lang = 'en';
     translatedTexts.forEach(n => {
       if (n.isConnected && origText.has(n)) n.nodeValue = origText.get(n);
@@ -3660,13 +3869,21 @@
     if (prev === 'ru' && l === 'en') { restoreEn(); return; }
     applyLang();
   }
-  function pickLang(l) { send('settings:setLanguage', { value: l }); }
+  // The page switches at once; the host saves the choice and refreshes its own texts in the background.
+  let langWanted = null, langTimer = 0;
+  function pickLang(l) {
+    langWanted = l; clearTimeout(langTimer); langTimer = setTimeout(() => { langWanted = null; }, 5000);
+    setLangFromState(l); markLang();
+    send('settings:setLanguage', { value: l });
+  }
+  function markLang() { document.querySelectorAll('#langSeg .sort-tab').forEach(b => b.classList.toggle('active', b.dataset.v === LANG)); }
 
   function handleMessage(data) {
     if (data && data.type === 'state') {
       state = data;
-      setLangFromState(data.lang);
-      document.querySelectorAll('#langSeg .sort-tab').forEach(b => b.classList.toggle('active', b.dataset.v === LANG));
+      if (langWanted === data.lang) langWanted = null;
+      if (!langWanted) setLangFromState(data.lang);   // an update sent before the click must not flip it back
+      markLang();
       renderAll();
       if (data.toast && data.toast.msg) showToast(data.toast.msg, data.toast.tone);
     } else if (data && data.type === 'searchResults') {
