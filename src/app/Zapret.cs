@@ -248,7 +248,7 @@ namespace AntigravityGeminiDns {
   // ---------- elevated runs (parent side) ----------
   public static async Task<(bool Ok, string Detail)> RunElevatedAsync(string[] args, Action onTick = null, CancellationToken ct = default) {
    string id = Guid.NewGuid().ToString("N");
-   var psi = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
+   var psi = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true, Verb = Program.ElevationVerb, WindowStyle = ProcessWindowStyle.Hidden };
    psi.ArgumentList.Add("--zapret"); psi.ArgumentList.Add(id);
    foreach (var a in args) psi.ArgumentList.Add(a);
    Process p;

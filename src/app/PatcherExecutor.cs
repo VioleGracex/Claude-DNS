@@ -742,7 +742,7 @@ namespace AntigravityGeminiDns {
    string args = BuildElevatedArgs(action, targetId, ruleId, expectedHash, targetPath, id, notAfter, elevatedVaultArg, elevatedPendingArg);
    var psi = new ProcessStartInfo(Environment.ProcessPath) {
     UseShellExecute = true,
-    Verb = "runas",
+    Verb = Program.ElevationVerb,
     WindowStyle = ProcessWindowStyle.Hidden,
     Arguments = args
    };

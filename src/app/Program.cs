@@ -163,7 +163,7 @@ namespace AntigravityGeminiDns {
   // Short deadline of the unelevated CIM pre-check that runs before any UAC prompt.
   public static readonly TimeSpan GuardDeadline=TimeSpan.FromSeconds(10);
   // enable/resolve-conflicts can validate DoH+TLS answers or re-apply policies; give them the full window.
-  public static TimeSpan Deadline(string action)=>action=="enable"||action=="resolve-conflicts"?TimeSpan.FromSeconds(150):action=="diagnose"?TimeSpan.FromSeconds(90):TimeSpan.FromSeconds(30);
+  public static TimeSpan Deadline(string action)=>action=="enable"||action=="resolve-conflicts"?TimeSpan.FromSeconds(150):action=="diagnose"?TimeSpan.FromSeconds(90):action.StartsWith("killswitch-",StringComparison.Ordinal)?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(30);
   // The window waits for the elevated child a little longer than the child's own engine deadline, so the child's timeout receipt is read instead of a bare "may still be running".
   public static readonly TimeSpan ElevationGrace=TimeSpan.FromSeconds(15);
   public static TimeSpan ElevationWait(string action)=>Deadline(action)+ElevationGrace;
@@ -611,6 +611,8 @@ namespace AntigravityGeminiDns {
    return(exitCode==0?1:exitCode,JsonSerializer.Serialize(new{State="Failed (restorable)",Code="ENGINE_ERROR",
     Reason="INVALID_ENGINE_RESPONSE",EngineExitCode=exitCode,EngineOutput=Bounded(output),Detail=Bounded(error)},JsonOptions));
   }
+  // Already running with admin rights: children inherit them, so Windows is never asked again.
+  internal static string ElevationVerb=>IsAdmin()?"":"runas";
   internal static bool IsAdmin()=>new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
   static partial void OverrideMutationReceiptForTests(string id,ref bool handled,ref string path);
   static string MutationReceipt(string id){bool handled=false;string path=null;OverrideMutationReceiptForTests(id,ref handled,ref path);return handled?path:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),AppIdentity.StorageName,"operation-"+id+".json");}
@@ -671,7 +673,7 @@ namespace AntigravityGeminiDns {
    string id=Guid.NewGuid().ToString("N");var notAfter=DateTimeOffset.UtcNow.Add(ElevationWait(action));
    if(requestedNotAfterMs!=null&&requestedNotAfterMs.Value<notAfter.ToUnixTimeMilliseconds())notAfter=DateTimeOffset.FromUnixTimeMilliseconds(requestedNotAfterMs.Value);
    if(DateTimeOffset.UtcNow>=notAfter)return(1,"{\"Code\":\"ELEVATION_EXPIRED\"}");
-   var info=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden,
+   var info=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb=ElevationVerb,WindowStyle=ProcessWindowStyle.Hidden,
     Arguments=ElevatedArguments(action,trust,plain,servers,template,profileName,repair,expectedRevision,expectedUntilMs,id,notAfter,expectedRouteContext,expectedRouteDestinations,conflictOptions)};
    try {
     cancellationToken.ThrowIfCancellationRequested();
@@ -1359,6 +1361,7 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     if(args.Length>0){throw new ArgumentException("Unknown CLI command or arguments: "+string.Join(" ",args));}
     openingWindow=true;
     FreeConsole();
+    if(catalogUiIdentity==null&&AdminHandoff.Try(minimized))return 0;
     // Single-instance across all versions: if an older build from another folder is still running in tray, close it so versions never stack.
     string selfExe=Path.GetFullPath(Environment.ProcessPath??"");
     if(!string.IsNullOrWhiteSpace(selfExe)&&catalogUiIdentity==null){
@@ -1383,12 +1386,12 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     // can then signal it while the first window is still being constructed.
     EventWaitHandle showEvent;
     try{showEvent=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\"+AppIdentity.StorageName+"Show-"+uiInstance);}
-    catch(UnauthorizedAccessException){return 0;}
+    catch(UnauthorizedAccessException){if(!minimized)ShowRequest.Leave();return 0;}
     using(showEvent){
      Mutex uiMutex;
      bool createdNew;
      try{uiMutex=new Mutex(false,@"Local\"+AppIdentity.StorageName+"UI-"+uiInstance,out createdNew);}
-     catch(UnauthorizedAccessException){return 0;}
+     catch(UnauthorizedAccessException){if(!minimized)ShowRequest.Leave();return 0;}
      using(uiMutex){
       if(!createdNew){if(!minimized)showEvent.Set();return 0;}
       Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);

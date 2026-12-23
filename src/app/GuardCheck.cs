@@ -37,6 +37,7 @@ namespace AntigravityGeminiDns {
 
   public static int Run(){
    if(!Program.IsAdmin()){Console.WriteLine("GUARD_NEEDS_ELEVATED_TASK");return 2;}
+   FileLog.Enabled=true;   // what the closed-app guard did belongs in the same log
    {string z=Zapret.RefreshClaudeExclusions();if(z.Length>0)Console.WriteLine("GUARD_ZAPRET "+z);}
    if(UiRunning()){Console.WriteLine("GUARD_SKIPPED_WINDOW_OPEN");return 0;}
    var settings=AppSettings.Load();

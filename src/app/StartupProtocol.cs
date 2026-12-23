@@ -201,7 +201,7 @@ namespace AntigravityGeminiDns {
    try{token.ThrowIfCancellationRequested();store.Check(request);}catch(OperationCanceledException){store.NoLaunch(request);throw;}catch(Refused ex){store.NoLaunch(request);return ex.Code;}
    using var stop=CancellationTokenSource.CreateLinkedTokenSource(token);
    stop.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1,request.NotAfterMs-DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())));
-   var info=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden,Arguments=Arguments(request)};
+   var info=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb=Program.ElevationVerb,WindowStyle=ProcessWindowStyle.Hidden,Arguments=Arguments(request)};
    Task<LaunchResult> work;
    try{work=Start(store,request,info);}catch{return Unconfirmed;}
    retained[request.Id]=work;_=Observe(request.Id,work);

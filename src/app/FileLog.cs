@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace AntigravityGeminiDns {
  // Full persistent log: %LOCALAPPDATA%\ClaudeDnsBridge\logs\aidns-YYYY-MM-DD.log.
- // Every app event, toast, UI command, TG proxy line, raw engine output and crash goes here,
+ // Every app event, toast, UI command, raw engine output and crash goes here (the chatty TG proxy lines go to aidns-tg-*.log),
  // so a session can be handed over for a fix. Secrets (32+ hex runs, proxy secrets) are masked.
  // Files rotate at 20 MB (.1, .2 ...) and are kept for 14 days.
  internal static class FileLog {
@@ -42,7 +42,7 @@ namespace AntigravityGeminiDns {
     lock (gate) {
      Directory.CreateDirectory(Folder);
      if (!pruned) { pruned = true; Prune(); }
-     string path = CurrentFile;
+     string path = source == "TG" ? Path.Combine(Folder, $"aidns-tg-{DateTime.Now:yyyy-MM-dd}.log") : CurrentFile;
      var fi = new FileInfo(path);
      if (fi.Exists && fi.Length > MaxBytes) Rotate(path);
      File.AppendAllText(path, line, new UTF8Encoding(false));

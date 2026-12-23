@@ -11,7 +11,9 @@ namespace AntigravityGeminiDns {
  // Location guard for Claude: before Claude may run, the program asks Anthropic's own edge which IP and country it would see,
  // through the same path Claude uses (Windows resolver + system proxy). Anything it cannot prove safe is blocked (fail-closed).
  internal sealed class TraceResult {
-  public string Url="";public bool Ok;public string Ip="";public string Country="";public string Error="";
+  public string Url="";public bool Ok;public string Ip="";public string Country="";public string Error="";public string Dns="";public int Ms;
+  // One log token: host -> the addresses Windows gave for it, what Anthropic answered, how long it took.
+  public string Line=>new Uri(Url).Host+" -> "+(Dns==""?"DNS failed":Dns)+" = "+(Ok?Country+" "+Ip:"FAILED "+Error)+" ("+Ms+" ms)";
  }
  internal sealed class LocationVerdict {
   public bool Safe;
@@ -21,6 +23,7 @@ namespace AntigravityGeminiDns {
   public string DirectIp="",DirectCountry="";
   public bool VpnOrProxy;public string VpnSource="";
   public DateTime Utc;
+  public string Detail="";   // per-host evidence for the log
   public string Summary=>(Safe?(Code=="LOCATION_UNCONFIRMED"?"OK (unconfirmed)":"OK"):"BLOCKED")+" · Anthropic sees "+(string.IsNullOrEmpty(AnthropicCountry)?"?":AnthropicCountry)+(string.IsNullOrEmpty(AnthropicIp)?"":" ("+AnthropicIp+")")
    +(string.IsNullOrEmpty(DirectCountry)?"":" · local "+DirectCountry+(string.IsNullOrEmpty(DirectIp)?"":" ("+DirectIp+")"))
    +(VpnOrProxy?" · VPN/proxy: "+VpnSource:"");
@@ -121,8 +124,9 @@ namespace AntigravityGeminiDns {
   }
 
   static async Task<TraceResult> TraceAsync(string url,bool useProxy,CancellationToken ct){
-   var r=new TraceResult{Url=url};
+   var r=new TraceResult{Url=url};var clock=System.Diagnostics.Stopwatch.StartNew();
    try{
+    if(useProxy)try{r.Dns=string.Join("+",(await Dns.GetHostAddressesAsync(new Uri(url).Host,ct).WaitAsync(TimeSpan.FromSeconds(5),ct).ConfigureAwait(false)).Select(a=>a.ToString()).Take(4));}catch(Exception)when(!ct.IsCancellationRequested){}
     using var handler=new HttpClientHandler{UseProxy=useProxy,UseCookies=false,AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.All};
     using var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7)};
     http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
@@ -133,6 +137,7 @@ namespace AntigravityGeminiDns {
     r.Ip=ip;r.Country=(loc??"").ToUpperInvariant();r.Ok=true;
    }catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
    catch(Exception e){r.Error=new Uri(url).Host+": "+(e.InnerException?.Message??e.Message);}
+   finally{r.Ms=(int)clock.ElapsedMilliseconds;}
    return r;
   }
 
@@ -156,7 +161,9 @@ namespace AntigravityGeminiDns {
    foreach(var u in DirectTraceUrls){direct=await TraceAsync(u,false,ct).ConfigureAwait(false);if(direct.Ok)break;}
    var anthropic=await Task.WhenAll(anthropicTasks).ConfigureAwait(false);
    int gate=await gateTask.ConfigureAwait(false);
-   return Evaluate(anthropic,direct,vpnOrProxy,vpnSource,blocked,DateTime.UtcNow,gate);
+   var v=Evaluate(anthropic,direct,vpnOrProxy,vpnSource,blocked,DateTime.UtcNow,gate);
+   v.Detail=string.Join(" | ",anthropic.Select(r=>r.Line))+" | API gate HTTP "+gate+" | direct "+(direct?.Ok==true?direct.Country+" "+direct.Ip:"unknown");
+   return v;
   }
  }
  // Shared state machine for both UIs: when to probe, how long a verdict is trusted, and whether our firewall lock is in place.
@@ -181,9 +188,11 @@ namespace AntigravityGeminiDns {
   public GuardIncident TakeResolved(){var i=resolved;resolved=null;return i;}
   public GuardIncident RecentIncident{get{var i=Incident;return i!=null&&DateTime.Now-i.Local<TimeSpan.FromHours(2)?i:null;}}
   DateTime lastUnsafeUtc=DateTime.MinValue;int okStreak;
-  // Unlocking waits for a stable path: two good checks in a row and five minutes since the last bad one. Routing that flips
+  // With admin rights nothing prompts, so retries and unlocking need no long pauses.
+  public bool NoPrompts;
+  // Unlocking waits for a stable path: two good checks in a row and five minutes (one with admin rights) since the last bad one. Routing that flips
   // between countries every few minutes stays locked instead of prompting lock/unlock again and again.
-  public bool Stable=>okStreak>=2&&DateTime.UtcNow-lastUnsafeUtc>=TimeSpan.FromMinutes(5);
+  public bool Stable=>okStreak>=2&&DateTime.UtcNow-lastUnsafeUtc>=TimeSpan.FromMinutes(NoPrompts?1:5);
   public void MarkLocked(){if(Incident!=null)Incident.Protected=true;try{lockedPaths=new HashSet<string>(ClaudeGuard.DiscoverClaudeExecutables(),StringComparer.OrdinalIgnoreCase);}catch{}lastCoverageUtc=DateTime.UtcNow;lastUncovered=false;}
   public bool HasUncoveredClaude(){
    if(DateTime.UtcNow-lastCoverageUtc<TimeSpan.FromMinutes(2))return lastUncovered;
@@ -196,10 +205,10 @@ namespace AntigravityGeminiDns {
    if(firewallLocked&&!HasUncoveredClaude())return false;
    // A check in flight (or the first one right after start) decides: do not lock first and unlock a second later.
    if(checking||(Verdict==null&&DateTime.UtcNow-createdUtc<TimeSpan.FromSeconds(20)))return false;
-   return DateTime.UtcNow-LastLockTryUtc>=(LastLockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromMinutes(3));
+   return DateTime.UtcNow-LastLockTryUtc>=(NoPrompts?TimeSpan.FromSeconds(30):LastLockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromMinutes(3));
   }
   // Removing the lock needs the same admin step: same backoff, so a flapping network does not nag.
-  public bool UnlockDue()=>!checking&&Stable&&DateTime.UtcNow-LastUnlockTryUtc>=(LastUnlockFailed?TimeSpan.FromMinutes(15):TimeSpan.FromSeconds(30));
+  public bool UnlockDue()=>!checking&&Stable&&DateTime.UtcNow-LastUnlockTryUtc>=(LastUnlockFailed&&!NoPrompts?TimeSpan.FromMinutes(15):TimeSpan.FromSeconds(30));
   public bool Checking=>checking;
   bool checking;bool? lastActive;DateTime nextUtc=DateTime.MinValue;string lastCode;
   public ClaudeLocationMonitor(){
@@ -253,7 +262,7 @@ namespace AntigravityGeminiDns {
      // A new unsafe episode: try the lock now, even if an earlier prompt was declined (no 15-minute wait while exposed).
      if(prev==null||prev.Safe){LastLockTryUtc=DateTime.MinValue;LastLockFailed=false;Incident=new GuardIncident{Local=DateTime.Now,Reason=v.Reason};}
     }else{okStreak++;if(v.Code=="LOCATION_OK"&&Incident!=null){resolved=Incident;Incident=null;}}
-    Verdict=v;nextUtc=DateTime.UtcNow+(!v.Safe?TimeSpan.FromSeconds(20):bridgeActive?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(30));
+    Verdict=v;nextUtc=DateTime.UtcNow+(!v.Safe||okStreak<3?TimeSpan.FromSeconds(20):bridgeActive?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(30));
     bool changed=lastCode!=v.Code;lastCode=v.Code;
     return changed;
   }

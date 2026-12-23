@@ -57,7 +57,7 @@ namespace AntigravityGeminiDns {
   // Claude guard: closes Claude and installs the firewall lock whenever the bridge or the location is not safe.
   // Runs even while the window is hidden in the tray — the guard must never depend on the UI being visible.
   System.Windows.Forms.Timer guardTimer;
-  readonly ClaudeLocationMonitor locationMon = new ClaudeLocationMonitor { LockOwned = GuardCheck.TakeLocationLockMarker() };
+  readonly ClaudeLocationMonitor locationMon = new ClaudeLocationMonitor { LockOwned = GuardCheck.TakeLocationLockMarker(), NoPrompts = Program.IsAdmin() };
   bool killSwitchActive, statusKnown, guardLocking, guardTicking;
   string guardPending;   // "add" / "remove" / "lock" while a firewall change (and its admin prompt) is in progress: the button shows it
   DateTime lastGuardToastUtc = DateTime.MinValue;
@@ -530,7 +530,7 @@ namespace AntigravityGeminiDns {
     await RefreshAllBackendStateAsync();
     StartLiveTimer();
     StartGuardTimer();
-    _ = RefreshElevatedAsync();
+    _ = KeepAdminRightsAsync();
     if (Program.IsAdmin()) _ = Task.Run(() => { string z = Zapret.RefreshClaudeExclusions(); if (z.Length > 0) BeginInvoke(() => PushLog("OK", z)); });
    } catch (Exception ex) {
     UiDiag.Paint("WebUiForm.Init", ex);
@@ -1225,6 +1225,16 @@ namespace AntigravityGeminiDns {
        PushLog(tgRoutes.tone == "good" ? "OK" : "INFO", "Telegram routes: " + string.Join(" · ", tgRoutes.rows.Select(r => r.route + " " + (r.ok ? r.tlsMs + " ms" : r.error))));
       } catch (Exception ex) { PushLog("WARN", "Telegram route check failed: " + ex.Message); }
       finally { tgRoutesBusy = false; PushState(); }
+      break;
+     }
+     case "net:flush": {
+      if (netBusy != "") break;
+      netBusy = "flush"; PushState(Program.IsAdmin() ? "Flushing DNS…" : "Flushing DNS — approve the admin prompt…");
+      try {
+       var (ok, d) = await Zapret.RunElevatedAsync(new[] { "netrepair", "flush" }, null, lifeCts.Token);
+       PushLog(ok ? "OK" : "WARN", d); PushState(d, ok ? "good" : "warn");
+      } catch (Exception ex) { PushState("DNS flush failed: " + ex.Message, "warn"); }
+      finally { netBusy = ""; PushState(); }
       break;
      }
      case "net:check": {
@@ -2302,7 +2312,7 @@ namespace AntigravityGeminiDns {
   void StartGuardTimer() {
    if (guardTimer != null) return;
    guardTimer = new System.Windows.Forms.Timer { Interval = 1500 };
-   guardTimer.Tick += async (_, __) => await GuardTickAsync(false);
+   guardTimer.Tick += async (_, __) => { if (ShowRequest.Take()) RestoreWindow(); await GuardTickAsync(false); };
    guardTimer.Start();
   }
 
@@ -2333,11 +2343,43 @@ namespace AntigravityGeminiDns {
    _ = CheckClaudeBypassAsync();
    var v = r.Value.Verdict;
    if (r.Value.Changed) PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));
+   if (r.Value.Changed || rechecking || (v.Code != "LOCATION_OK" && DateTime.UtcNow - lastDetailUtc > TimeSpan.FromMinutes(1))) await LogGuardDetailAsync(v);
    var was = locationMon.TakeResolved();
    if (was != null) PushLog(was.Protected ? "OK" : "WARN", (L.En ? "Location guard: the problem from " : "Защита местоположения: проблема от ") + was.Local.ToString("HH:mm:ss") + (L.En ? " is over (" : " устранена (") + was.Reason + ") " + (was.Protected ? (L.En ? "Claude was blocked meanwhile." : "Claude был заблокирован на это время.") : (L.En ? "Claude was NOT blocked meanwhile." : "Claude в это время НЕ был заблокирован.")));
    if (r.Value.Changed && !v.Safe && !rechecking) PushState("Claude's connection will be blocked: " + v.Reason, "warn");
    else if (r.Value.Changed || was != null || checkingShown || before != v.Summary) PushState();   // also ends a "Checking…" already on screen
    return v;
+  }
+
+  // The evidence behind a verdict, so a log alone shows which part of the path was wrong.
+  DateTime lastDetailUtc = DateTime.MinValue, lastFirewallUtc = DateTime.MinValue;
+  async Task LogGuardDetailAsync(LocationVerdict v) {
+   lastDetailUtc = DateTime.UtcNow;
+   string dns = await Task.Run(() => {
+    try {
+     return string.Join("; ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+      .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+      .Select(n => (n.Name, Dns: string.Join(",", n.GetIPProperties().DnsAddresses))).Where(n => n.Dns != "").Select(n => n.Name + "=" + n.Dns));
+    } catch { return "?"; }
+   });
+   var fw = await Task.Run(ClaudeFirewall.Read);
+   FileLog.Write("GUARD", v.Code == "LOCATION_OK" ? "INFO" : "WARN", $"{v.Code}: {v.Detail}\nDNS servers: {dns}\nbridge={(bridgeActive ? appliedProfile : "off")} zapret={zapretStatus.State} {zapretStatus.Strategy} firewall lock={fw?.Lock.ToString() ?? "?"} shield={fw?.Shield.ToString() ?? "?"} (app thinks locked={killSwitchActive}) admin={Program.IsAdmin()}");
+  }
+
+  // A lock step that timed out may still land later, and the background guard can lock too. What the firewall holds decides,
+  // so a lock nobody remembers is found and removed once the path is good.
+  async Task SyncFirewallStateAsync() {
+   if (guardLocking || guardPending != null || busy || DateTime.UtcNow - lastFirewallUtc < TimeSpan.FromSeconds(10)) return;
+   lastFirewallUtc = DateTime.UtcNow;
+   var fw = await Task.Run(ClaudeFirewall.Read);
+   if (fw == null || IsDisposed || exiting || guardLocking || guardPending != null || busy) return;
+   bool locked = fw.Value.Lock > 0;
+   if (locked == killSwitchActive) return;
+   killSwitchActive = locked;
+   if (locked) { locationMon.MarkLocked(); locationMon.LastUnlockTryUtc = DateTime.MinValue; }
+   PushLog("WARN", locked ? (L.En ? "Claude guard: found a firewall block on Claude the app did not know about; it is removed once the connection is verified" : "Защита Claude: найден блок Claude, о котором программа не знала; он снимется, когда соединение подтвердится")
+                          : (L.En ? "Claude guard: the firewall block on Claude is gone" : "Защита Claude: блока Claude в брандмауэре больше нет"));
+   PushState();
   }
 
   // "Recheck now": always runs a fresh check and always says how it ended, also when nothing changed.
@@ -2374,6 +2416,7 @@ namespace AntigravityGeminiDns {
     if (settings.GuardLocation && !busy) {
      await CheckLocationAsync(force);
     }
+    await SyncFirewallStateAsync();
     // Not awaited: an open admin prompt must not stop the location checks (LockClaudeFirewallAsync runs one at a time by itself).
     if (!ClaudeSafe) _ = LockClaudeFirewallAsync(bridgeActive);
     else if (killSwitchActive && !busy && !guardLocking && locationMon.UnlockDue()) {
@@ -2382,7 +2425,10 @@ namespace AntigravityGeminiDns {
      locationMon.LastUnlockTryUtc = DateTime.UtcNow;
      guardPending = "remove"; PushState();
      try {
+      var took = System.Diagnostics.Stopwatch.StartNew();
       var res = await Program.Elevate(bridgeActive ? "killswitch-on" : "killswitch-off", cancellationToken: lifeCts.Token);
+      FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"unlock exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s" + (res.Code == 0 ? "" : "\n" + res.Output));
+      if (res.Code == 0) DnsCache.ForgetClaude();   // Claude must not reuse an address from the bad moment
       locationMon.LastUnlockFailed = res.Code != 0;
       if (res.Code != 0) PushLog("WARN", (L.En ? "Claude guard: lock not removed (code " : "Защита Claude: блок не снят (код ") + res.Code + (L.En ? "). Press \"Remove Block Rule\" or turn on \"Start with admin rights\"." : "). Нажмите «Снять правило» или включите «Запуск с правами администратора»."));
       if (res.Code == 0) { locationMon.LockOwned = false; killSwitchActive = false; PushLog("OK", L.En ? "Claude guard: connection verified — Claude's firewall lock removed" : "Защита Claude: соединение проверено — блок брандмауэра для Claude снят"); }
@@ -2403,6 +2449,15 @@ namespace AntigravityGeminiDns {
    try { elevatedInfo = await elevatedBackend.QueryAsync(lifeCts.Token); } catch { elevatedInfo = new ElevatedStartupInfo(ElevatedStartupState.Unknown, null, "QUERY_FAILED"); }
    if (!IsDisposed && !exiting) PushState();
   }
+  // Admin rights are set up, but for an older version of AI DNS: update that copy now (one prompt, none when already admin),
+  // so this and every later start has them.
+  async Task KeepAdminRightsAsync() {
+   await RefreshElevatedAsync();
+   if (elevatedInfo?.State != ElevatedStartupState.Stale || !Version.TryParse(AppInfo.Version, out var own)) return;
+   if (Version.TryParse(AdminHandoff.InstalledVersion(), out var installed) && installed >= own) return;
+   PushLog("INFO", $"Admin-rights copy is v{installed}, this is v{own}: updating it");
+   await SwitchElevatedAsync(true);
+  }
   async Task SwitchElevatedAsync(bool want) {
    if (elevatedBusy) return;
    elevatedBusy = true; PushState(want ? "Approve the Windows admin prompt to start AI DNS with admin rights…" : "Approve the Windows admin prompt to remove the admin-rights startup…", "info");
@@ -2416,6 +2471,7 @@ namespace AntigravityGeminiDns {
                        : (L.En ? "Start with admin rights is off." : "Запуск с правами администратора выключен."));
     if (want && !Program.IsAdmin() && elevatedInfo?.State == ElevatedStartupState.On) {
      PushState(L.En ? "Restarting AI DNS with admin rights…" : "Перезапуск AI DNS с правами администратора…", "good");
+     if (Visible) ShowRequest.Leave();
      if (!ElevatedStartup.RunNow()) PushLog("WARN", L.En ? "Could not restart now; AI DNS starts with admin rights at the next sign-in." : "Не удалось перезапустить сейчас; AI DNS запустится с правами администратора при следующем входе.");
     } else PushState();
    } else {
@@ -2437,8 +2493,10 @@ namespace AntigravityGeminiDns {
    PushState();
    try {
     SyncProgramFlagsFromSettings();
+    var took = System.Diagnostics.Stopwatch.StartNew();
     var res = await Program.LockClaudeAsync(lifeCts.Token);
-    FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"killswitch-lock exit={res.Code}\n{res.Output}");
+    FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"killswitch-lock exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s\n{res.Output}");
+    if (res.Code != 0) lastFirewallUtc = DateTime.MinValue;   // look at once what it left behind
     locationMon.LastLockFailed = res.Code != 0;
     if (res.Code == 0) {
      killSwitchActive = true; locationMon.MarkLocked();

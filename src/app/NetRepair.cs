@@ -248,6 +248,8 @@ namespace AntigravityGeminiDns {
      Run("ipconfig", "/registerdns");
      return (true, string.Join("; ", done));
     }
+    case "flush":
+     return Run("ipconfig", "/flushdns") == null ? (false, "Could not flush the DNS cache") : (true, "DNS cache flushed");
     case "setdns": {   // idx=dhcp;idx=a,b
      foreach (var part in arg.Split(';', StringSplitOptions.RemoveEmptyEntries)) {
       var kv = part.Split('=');

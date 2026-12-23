@@ -64,6 +64,10 @@ namespace AntigravityGeminiDns {
     bool c4=mi.Apply(V(true,"LOCATION_OK"),false);
     Check(c1&&shown&&kept&&c3&&cleared&&was!=null&&!was.Protected&&mi.TakeResolved()==null&&!c4,"location monitor: the alert stays through an unconfirmed check and clears once an allowed location is confirmed");
     mi.Apply(V(false,"LOCATION_BLOCKED_COUNTRY"),false);Check(mi.RecentIncident!=null,"location monitor: a new problem raises the alert again");}
+   Check(ClaudeFirewall.Count(new[]{("CLAUDEDNS-KillSwitch-A","v2.33|Action=Block|Active=TRUE|Dir=Out|"),("CLAUDEDNS-KillSwitch-B","v2.33|Action=Block|Active=FALSE|Dir=Out|"),("CLAUDEDNS-LeakShield-C","v2.33|Action=Block|Active=TRUE|Dir=Out|")})==(1,1),"firewall state: only active rules count, lock and leak-shield apart");
+   Check(AdminHandoff.Takes(ElevatedStartupState.On,"2.3.3","2.3.3")&&AdminHandoff.Takes(ElevatedStartupState.Stale,"2.4.0","2.3.3")&&!AdminHandoff.Takes(ElevatedStartupState.Stale,"2.3.2","2.3.3")&&!AdminHandoff.Takes(ElevatedStartupState.Off,"2.4.0","2.3.3")&&!AdminHandoff.Takes(ElevatedStartupState.Unknown,"2.4.0","2.3.3"),"admin handoff: only a set-up copy of the same or a newer version takes over");
+   Check(Program.ElevationVerb==(Program.IsAdmin()?"":"runas"),"admin rights: a copy that has them never asks Windows again");
+   Check(Program.Deadline("killswitch-lock")==TimeSpan.FromSeconds(60)&&Program.ElevationWait("killswitch-off")>Program.Deadline("killswitch-off"),"firewall lock: a slow PC gets a minute");
    var mon2=new ClaudeLocationMonitor();
    Check(!mon2.SafeFor(false,false,true)&&mon2.SafeFor(true,false,true)&&!mon2.SafeFor(false,false,false),"location monitor: without bridge only a verified connection is safe");
    Check(!mon2.LockDue(false),"location monitor: no lock before the first check decides");

@@ -823,8 +823,8 @@ function Get-StatusFromObservation($s,$rules,$effective,$doh,$DohObserved=$false
   elseif($cb.AltHosts.PSObject.Properties['Template'] -and $cb.AltHosts.Template){$resolver=[string]$cb.AltHosts.Template}
  }
  $partialTargetsList=@(@($skippedTargets)+@($narrowerForeignTargets)+@($upgradeableTargets) | Where-Object {$_} | Sort-Object -Unique)
- $ksActive=(@(Get-ClaudeKillSwitchRules).Count -gt 0)
- $lsActive=(@(Get-ClaudeLeakShieldRules).Count -gt 0)
+ $ksActive=(@(Get-ClaudeKillSwitchRules | Where-Object {$_.Active}).Count -gt 0)
+ $lsActive=(@(Get-ClaudeLeakShieldRules | Where-Object {$_.Active}).Count -gt 0)
  [pscustomobject]@{State=$state;Code=$code;Resolver=$resolver;ProfileName=$(if($s -and $s.PSObject.Properties['ProfileName']){$s.ProfileName}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['ProfileName']){[string]$cb.AltHosts.ProfileName}else{''});Template=$(if($s -and $s.PSObject.Properties['Template']){$s.Template}elseif($altHostsActive -and $cb.AltHosts.PSObject.Properties['Template']){[string]$cb.AltHosts.Template}else{$script:Template});Protocol=$(if($s -and $s.Phase -ne 'Restored'){$s.Protocol}elseif($altHostsActive){'Alternative hosts'}else{'Not configured'});Targets=@(if($s -and $s.Phase -ne 'Restored'){$s.Targets}else{$script:Targets});Servers=@(if($s -and $s.Phase -ne 'Restored'){$s.Servers}elseif($altHostsActive){$altHostsServers});Rules=@(if($s){$s.Rules});JournalPhase=$(if($s){$s.Phase}else{'Absent'});Conflicts=@($analysis.Conflicts | Select-Object Namespace,NameServers,Kind,@{Name='Source';Expression={Get-ConflictSource $_}},@{Name='Name';Expression={if($_.Rule.PSObject.Properties['Name']){[string]$_.Rule.Name}else{''}}},@{Name='DisplayName';Expression={if($_.Rule.PSObject.Properties['DisplayName']){[string]$_.Rule.DisplayName}else{''}}},@{Name='Comment';Expression={if($_.Rule.PSObject.Properties['Comment']){[string]$_.Rule.Comment}else{''}}});HostsConflicts=@($analysis.HostsConflicts);CoexistingRules=@($analysis.CoexistingRules | Select-Object Namespace,NameServers,Relation);CompatibleRules=@($analysis.CompatibleForeign | ForEach-Object {[pscustomobject]@{Target=$_.Target;Name=$_.Rule.Name;NameServers=$_.NameServers}});StaleAgdnsRules=@($analysis.StaleAgdns | Select-Object Name,Namespace,Comment);AdoptedTargets=@($adoptedTargets);AppliedTargets=@($appliedTargets);SkippedTargets=@($skippedTargets);NarrowerForeignTargets=@($narrowerForeignTargets);UpgradeAvailable=($upgradeableTargets.Count -gt 0);UpgradeableTargets=@($upgradeableTargets);CanPartialActivate=([bool]$analysis.CanPartialActivate);ConflictKind=$analysis.ConflictKind;ConflictTargets=@($analysis.ConflictTargets);HasConflictBackup=$hasConflictBackup;AltHostsActive=$altHostsActive;AltHostsTargets=$altHostsTargets;Partial=$partial;PartialTargets=$partialTargetsList;DohSupported=$dohSupported;NrptSupported=$nrptSupported;KillSwitchActive=$ksActive;LeakShieldActive=$lsActive;TransportProof='Not verified on wire';Application='AUTH_REQUIRED_FOR_E2E_TEST';Active=$active}
 }
 function Diagnose {
@@ -1376,8 +1376,18 @@ function Get-FwOutboundBlockRules {
 function Get-FwAllAgdnsCompatRules {
  try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Select-Object Name,DisplayName)}catch{return @()}
 }
+# This program's active firewall rules, read from the firewall's own store: milliseconds instead of seconds per Get-NetFirewallRule call.
+function Get-OwnFirewallRules([string]$Prefix) {
+ try{
+  $key=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules')
+  if(!$key){throw 'FIREWALL_STORE'}
+  try{return @(foreach($n in $key.GetValueNames()){if($n -like ($Prefix+'*')){$v=[string]$key.GetValue($n);[pscustomobject]@{Name=$n;DisplayName='';Active=($v -match '\|Active=TRUE\|');Text=$v}}})}finally{$key.Dispose()}
+ }catch{
+  try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Where-Object {$_.Name -like ($Prefix+'*')} | ForEach-Object {[pscustomobject]@{Name=$_.Name;DisplayName=$_.DisplayName;Active=($_.Enabled -eq 'True');Text=''}})}catch{return @()}
+ }
+}
 function Get-ClaudeKillSwitchRules {
- try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'CLAUDEDNS-KillSwitch-*'} | Select-Object Name,DisplayName)}catch{return @()}
+ return @(Get-OwnFirewallRules 'CLAUDEDNS-KillSwitch-')
 }
 function Remove-ClaudeKillSwitchRules {
  $removed=0
@@ -1387,7 +1397,7 @@ function Remove-ClaudeKillSwitchRules {
  return $removed
 }
 function Get-ClaudeLeakShieldRules {
- try{return @(Get-NetFirewallRule -Group 'Claude DNS' -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'CLAUDEDNS-LeakShield-*'} | Select-Object Name,DisplayName)}catch{return @()}
+ return @(Get-OwnFirewallRules 'CLAUDEDNS-LeakShield-')
 }
 function Remove-ClaudeLeakShieldRules {
  $removed=0
@@ -1397,6 +1407,7 @@ function Remove-ClaudeLeakShieldRules {
  return $removed
 }
 function Discover-AdminClaudeExecutables([string[]]$HintPaths=@()) {
+ if($script:ClaudeExeCache){return @($script:ClaudeExeCache)}   # one engine run asks for the lock and the leak-shield
  $set=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
  foreach($p in @($HintPaths)){
   if(![string]::IsNullOrWhiteSpace($p) -and (Test-Path -LiteralPath $p)){try{[void]$set.Add([IO.Path]::GetFullPath($p))}catch{}}
@@ -1436,7 +1447,8 @@ function Discover-AdminClaudeExecutables([string[]]$HintPaths=@()) {
    if(![string]::IsNullOrWhiteSpace($pth) -and (Test-Path -LiteralPath $pth)){[void]$set.Add([IO.Path]::GetFullPath($pth))}
   }
  }catch{}
- return @($set | Sort-Object)
+ $script:ClaudeExeCache=@($set | Sort-Object)
+ return @($script:ClaudeExeCache)
 }
 function Install-ClaudeLeakShieldRules([string[]]$Paths=@()) {
  # Always-on failsafe: blocks direct outbound traffic to Anthropic's real BYOIP/CDN ranges (IPv4 & IPv6, TCP & UDP)
@@ -1445,16 +1457,21 @@ function Install-ClaudeLeakShieldRules([string[]]$Paths=@()) {
  $added=@()
  $v4Ranges=@('160.79.104.0/23','35.190.46.17','34.54.194.141')
  $v6Ranges=@('2607:6bc0::/48','2600:1901:0:b25e::')
- try{
+ # A correct rule that is already active stays: replacing it costs seconds and leaves a gap.
+ $have=@{};foreach($r in @(Get-ClaudeLeakShieldRules)){if($r.Active){$have[$r.Name]=$r.Text}}
+ $keep4=$have['CLAUDEDNS-LeakShield-DirectIPv4'];$keep6=$have['CLAUDEDNS-LeakShield-DirectIPv6']
+ $ok4=$keep4 -and $keep4.Contains('160.79.104.0') -and $keep4.Contains('35.190.46.17') -and $keep4.Contains('34.54.194.141')
+ $ok6=$keep6 -and $keep6.Contains('2607:6bc0:') -and $keep6.Contains('2600:1901:0:b25e:')
+ if($ok4){$added+='CLAUDEDNS-LeakShield-DirectIPv4'}else{try{
   Remove-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv4' -ErrorAction SilentlyContinue
   New-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv4' -DisplayName 'Claude DNS Leak-Shield (Direct Anthropic IPv4 Block)' -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $v4Ranges -ErrorAction Stop | Out-Null
   $added+='CLAUDEDNS-LeakShield-DirectIPv4'
- }catch{}
- try{
+ }catch{}}
+ if($ok6){$added+='CLAUDEDNS-LeakShield-DirectIPv6'}else{try{
   Remove-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv6' -ErrorAction SilentlyContinue
   New-NetFirewallRule -Name 'CLAUDEDNS-LeakShield-DirectIPv6' -DisplayName 'Claude DNS Leak-Shield (Direct Anthropic IPv6 Block)' -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Protocol Any -RemoteAddress $v6Ranges -ErrorAction Stop | Out-Null
   $added+='CLAUDEDNS-LeakShield-DirectIPv6'
- }catch{}
+ }catch{}}
  $resolved=@(Discover-AdminClaudeExecutables $Paths)
  $sha=[Security.Cryptography.SHA256]::Create()
  try{
@@ -1462,6 +1479,7 @@ function Install-ClaudeLeakShieldRules([string[]]$Paths=@()) {
    $hashBytes=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($exe.ToLowerInvariant()))
    $tag=([BitConverter]::ToString($hashBytes) -replace '-','').Substring(0,12)
    $ruleName='CLAUDEDNS-LeakShield-QUIC-'+$tag
+   if($have.ContainsKey($ruleName)){$added+=$ruleName;continue}
    $disp='Claude DNS Leak-Shield QUIC UDP/443 ('+[IO.Path]::GetFileName($exe)+')'
    try{Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue}catch{}
    try{
@@ -1525,12 +1543,13 @@ public static class AgdnsTcpReset{
 function Install-ClaudeKillSwitchRules([string[]]$Paths=@()) {
  $resolved=@(Discover-AdminClaudeExecutables $Paths)
  $sha=[Security.Cryptography.SHA256]::Create()
- $added=@()
+ $added=@();$have=@(Get-ClaudeKillSwitchRules | Where-Object {$_.Active} | ForEach-Object {[string]$_.Name})
  try{
   foreach($exe in $resolved){
    $hashBytes=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($exe.ToLowerInvariant()))
    $tag=([BitConverter]::ToString($hashBytes) -replace '-','').Substring(0,12)
    $ruleName='CLAUDEDNS-KillSwitch-'+$tag
+   if($have -contains $ruleName){$added+=$ruleName;continue}
    $disp='Claude DNS Kill-Switch ('+[IO.Path]::GetFileName($exe)+')'
    try{Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue}catch{}
    New-NetFirewallRule -Name $ruleName -DisplayName $disp -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any -Program $exe -Protocol Any -ErrorAction Stop | Out-Null
@@ -2465,7 +2484,7 @@ function Invoke-Engine {
    # The program that asked for this elevation stopped waiting at NotAfterMs (a UAC prompt approved too late): change nothing.
    if($script:NotAfterMs -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -gt $script:NotAfterMs){throw 'ELEVATION_EXPIRED: approved after the requesting program stopped waiting; nothing was changed'}
   }
-  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[void](Remove-ClaudeKillSwitchRules);[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-refresh'{$u=Update-ClaudeKillSwitchRules;[pscustomobject]@{State=$(if($u.Locked){'Kill-switch locked'}else{'Kill-switch not locked'});Code=$(if($u.Locked){'KILLSWITCH_ON'}else{'KILLSWITCH_OFF'});KillSwitchActive=$u.Locked;Rules=@($u.Added);ConnectionsReset=$u.ConnectionsReset}};'killswitch-lock'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch locked';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
+  switch($Action){'status'{Get-Status};'diagnose'{Diagnose};'prepare'{Get-AssistedContext};'restore'{Invoke-Restore};'enable'{Enable-State ([bool]$TrustProxy) ([bool]$Plain)};'resolve-conflicts'{Invoke-ResolveConflicts};'rollback-conflicts'{Invoke-RollbackConflicts};'lease-acquire'{Acquire-NativeLease};'lease-release'{Release-NativeLease};'lease-recover'{Recover-NativeLeases};'lease-status'{Get-NativeLeaseStatus};'killswitch-on'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$lsRes=Install-ClaudeLeakShieldRules $ksPaths;$curSt=Get-Status;if($curSt.Active){[void](Remove-ClaudeKillSwitchRules);[pscustomobject]@{State='Leak-shield active';Code='KILLSWITCH_ON';KillSwitchActive=$false;LeakShieldActive=$true;Rules=$lsRes.Rules;Closed=@();Status=(Get-Status)}}else{$ksRes=Install-ClaudeKillSwitchRules $ksPaths;[pscustomobject]@{State='Kill-switch active';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);Closed=$ksRes.Closed;Status=(Get-Status)}}};'killswitch-refresh'{$u=Update-ClaudeKillSwitchRules;[pscustomobject]@{State=$(if($u.Locked){'Kill-switch locked'}else{'Kill-switch not locked'});Code=$(if($u.Locked){'KILLSWITCH_ON'}else{'KILLSWITCH_OFF'});KillSwitchActive=$u.Locked;Rules=@($u.Added);ConnectionsReset=$u.ConnectionsReset}};'killswitch-lock'{$ksPaths=@($KillSwitchPaths -split '\|' | Where-Object {![string]::IsNullOrWhiteSpace($_)});$ksRes=Install-ClaudeKillSwitchRules $ksPaths;$lsRes=Install-ClaudeLeakShieldRules $ksPaths;[pscustomobject]@{State='Kill-switch locked';Code='KILLSWITCH_ON';KillSwitchActive=$true;LeakShieldActive=$true;Rules=@($lsRes.Rules)+@($ksRes.Rules);ConnectionsReset=$ksRes.ConnectionsReset;Closed=$ksRes.Closed}};'killswitch-off'{$removed=(Remove-ClaudeKillSwitchRules)+(Remove-ClaudeLeakShieldRules);[pscustomobject]@{State='Kill-switch off';Code='KILLSWITCH_OFF';KillSwitchActive=$false;LeakShieldActive=$false;Removed=$removed;Status=(Get-Status)}}}
  }finally{if($lock){$lock.Dispose()}}
 }
 if($ReadOnlySession) {

@@ -1581,6 +1581,7 @@
                 <button id="netCheckBtn" class="btn btn-sm" onclick="send('net:check')">Check</button>
                 <button id="netQuickBtn" class="btn btn-sm btn-primary" onclick="send('net:quick')">Quick repair</button>
                 <button id="netUndoBtn" class="btn btn-sm" style="display:none" onclick="send('net:undo')">Undo repair</button>
+                <button class="btn btn-sm" onclick="send('net:flush')">Flush DNS</button>
                 <button id="netDeepBtn" class="btn btn-sm" onclick="deepRepair()">Deep repair…</button>
               </div>
             </div>
@@ -1852,6 +1853,7 @@
                   <input id="guardCountries" type="text" spellcheck="false" class="num-input" style="flex:1;min-width:0;font-size:12px" placeholder="Your extra blocked countries (optional), e.g. KZ, TR" />
                   <button class="btn btn-sm" onclick="send('guard:countries',{value:$('guardCountries').value})">Save</button>
                   <button id="guardRecheckBtn" class="btn btn-sm" onclick="send('guard:recheck')">Recheck now</button>
+                  <button class="btn btn-sm" onclick="send('net:flush')">Flush DNS</button>
                 </div>
               </div>
               <button id="tgGuardLocation" class="toggle-track off" onclick="send('guard:location')"><span class="toggle-thumb"></span></button>
@@ -3658,6 +3660,7 @@
     'Windows NRPT routes': 'Windows NRPT направляет', 'DNS domains': 'DNS-домены', 'Try:': 'Пример:',
     ', not processes. This app has no AI domains assigned, so AI DNS does not change how it resolves names — the card only launches it and shows when it is running. AI traffic from built-in apps and browser cards is routed by domain regardless of which program sends it.': ', а не процессы. У этого приложения нет ИИ-доменов, поэтому AI DNS не меняет, как оно разрешает имена, — карточка только запускает его и показывает, запущено ли оно. ИИ-трафик встроенных приложений и карточек браузеров направляется по домену, независимо от программы.',
     "Claude's address changed: press Restart on the Unblock page so zapret keeps bypassing it": 'Адрес Claude изменился: нажмите «Перезапуск» на странице «Разблокировка», чтобы zapret и дальше его обходил',
+    'Flush DNS': 'Очистить DNS', 'DNS cache flushed': 'Кэш DNS очищен', 'Flushing DNS…': 'Очистка DNS…', 'Flushing DNS — approve the admin prompt…': 'Очистка DNS — подтвердите запрос администратора…', 'Could not flush the DNS cache': 'Не удалось очистить кэш DNS',
     // v2.3 lists
     'Checked 2026-12-08: answers Claude and Google with their real addresses, so it does NOT unblock Claude or Antigravity.': 'Проверено 08.12.2026: отдаёт настоящие адреса Claude и Google, поэтому НЕ открывает Claude и Antigravity.',
     'Checked 2026-12-08: blocks Claude (answers 0.0.0.0) and gives Google real addresses. Games only.': 'Проверено 08.12.2026: блокирует Claude (отвечает 0.0.0.0), для Google даёт настоящие адреса. Только для игр.',

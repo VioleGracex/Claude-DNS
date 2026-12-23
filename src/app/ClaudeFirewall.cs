@@ -1,0 +1,76 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+namespace AntigravityGeminiDns {
+ // What Windows Firewall really holds for Claude, read straight from its registry store: no script, no admin rights, milliseconds.
+ internal static class ClaudeFirewall {
+  const string Store = @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
+  // Null when the store cannot be read (then nothing is concluded).
+  public static (int Lock, int Shield)? Read() {
+   try {
+    using var k = Registry.LocalMachine.OpenSubKey(Store, false);
+    return k == null ? null : Count(k.GetValueNames().Where(n => n.StartsWith("CLAUDEDNS-", StringComparison.OrdinalIgnoreCase)).Select(n => (n, k.GetValue(n) as string ?? "")));
+   } catch { return null; }
+  }
+  internal static (int Lock, int Shield) Count(System.Collections.Generic.IEnumerable<(string Name, string Rule)> rules) {
+   var on = rules.Where(r => r.Rule.Contains("|Active=TRUE|", StringComparison.OrdinalIgnoreCase)).Select(r => r.Name).ToList();
+   return (on.Count(n => n.StartsWith("CLAUDEDNS-KillSwitch-", StringComparison.OrdinalIgnoreCase)), on.Count(n => n.StartsWith("CLAUDEDNS-LeakShield-", StringComparison.OrdinalIgnoreCase)));
+  }
+ }
+
+ internal static class DnsCache {
+  // Clearing the whole cache needs admin rights (without them Windows reports success and clears nothing: checked with
+  // cache-only lookups), so the button uses "netrepair flush". A single name can be cleared by anyone.
+  [DllImport("dnsapi.dll", CharSet = CharSet.Unicode)] static extern bool DnsFlushResolverCacheEntry_W(string name);
+  static readonly string[] ClaudeHosts = { "claude.ai", "www.claude.ai", "claude.com", "api.anthropic.com", "console.anthropic.com", "platform.claude.com", "statsig.anthropic.com", "a-api.anthropic.com", "mcp-proxy.anthropic.com", "downloads.claude.ai" };
+  public static void ForgetClaude() { try { foreach (var h in ClaudeHosts) DnsFlushResolverCacheEntry_W(h); } catch { } }
+ }
+
+ // "Show the window" for a copy running with admin rights: a normal start may not signal its event, but it can leave this note.
+ internal static class ShowRequest {
+  static string Note => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppIdentity.StorageName, "show-window.request");
+  public static void Leave() { try { Directory.CreateDirectory(Path.GetDirectoryName(Note)); File.WriteAllText(Note, ""); } catch { } }
+  public static bool Take() {
+   try {
+    if (!File.Exists(Note)) return false;
+    bool fresh = DateTime.UtcNow - File.GetLastWriteTimeUtc(Note) < TimeSpan.FromMinutes(1);
+    File.Delete(Note);
+    return fresh;
+   } catch { return false; }
+  }
+ }
+
+ // Admin rights were set up ("Start with admin rights"), but this copy was opened normally: let the copy that has them run instead,
+ // so no later action asks for them again.
+ internal static class AdminHandoff {
+  // Pure: the protected copy takes over when it is the same or a newer version; an older one is updated first (by the window).
+  internal static bool Takes(ElevatedStartupState state, string installedVersion, string ownVersion) =>
+   state == ElevatedStartupState.On || (state == ElevatedStartupState.Stale && Version.TryParse(installedVersion, out var i) && Version.TryParse(ownVersion, out var o) && i > o);
+  internal static string InstalledVersion() {
+   try { var v = FileVersionInfo.GetVersionInfo(ElevatedStartup.InstalledExe); return $"{v.FileMajorPart}.{v.FileMinorPart}.{v.FileBuildPart}"; } catch { return ""; }
+  }
+  // True when the copy with admin rights is running and this process should end.
+  public static bool Try(bool minimized) {
+   try {
+    if (Program.IsAdmin() || !File.Exists(ElevatedStartup.InstalledExe)) return false;
+    if (!Takes(ElevatedStartup.Query(Environment.ProcessPath).State, InstalledVersion(), AppInfo.Version)) return false;
+    var before = Own();
+    if (!minimized) ShowRequest.Leave();
+    if (!ElevatedStartup.RunNow()) return false;
+    for (int i = 0; i < 40; i++) {   // up to 10 s: only a copy that really runs may replace this one
+     System.Threading.Thread.Sleep(250);
+     var fresh = Own().Except(before).ToArray();
+     if (fresh.Length == 0) continue;
+     System.Threading.Thread.Sleep(1500);
+     if (Own().Intersect(fresh).Any()) return true;
+    }
+    return before.Length > 0;   // it was already running (the task starts one copy only) and shows its window
+   } catch { return false; }
+  }
+  static int[] Own() => Process.GetProcesses().Where(p => { using (p) try { return p.Id != Environment.ProcessId && AppInfo.IsOwnExeName(p.ProcessName); } catch { return false; } }).Select(p => p.Id).ToArray();
+ }
+}
