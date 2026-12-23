@@ -56,6 +56,14 @@ namespace AntigravityGeminiDns {
    Check(good.Code=="LOCATION_OK"&&GuardCheck.Decide(true,false,good)==null,"guard-check: bridge down but verified good connection is not blocked");
    Check(GuardCheck.Decide(true,false,E(Fail(),Fail()))!=null,"guard-check: bridge down and unconfirmed locks");
    Check(GuardCheck.Decide(true,false,bad)!=null,"guard-check: bridge down and bad location locks");
+   {using var mi=new ClaudeLocationMonitor();
+    LocationVerdict V(bool safe,string code)=>new LocationVerdict{Safe=safe,Code=code,Reason=code,Utc=DateTime.UtcNow};
+    bool c1=mi.Apply(V(false,"LOCATION_BLOCKED_COUNTRY"),false);bool shown=mi.RecentIncident!=null;
+    mi.Apply(V(true,"LOCATION_UNCONFIRMED"),false);bool kept=mi.RecentIncident!=null&&mi.TakeResolved()==null;
+    bool c3=mi.Apply(V(true,"LOCATION_OK"),false);bool cleared=mi.RecentIncident==null;var was=mi.TakeResolved();
+    bool c4=mi.Apply(V(true,"LOCATION_OK"),false);
+    Check(c1&&shown&&kept&&c3&&cleared&&was!=null&&!was.Protected&&mi.TakeResolved()==null&&!c4,"location monitor: the alert stays through an unconfirmed check and clears once an allowed location is confirmed");
+    mi.Apply(V(false,"LOCATION_BLOCKED_COUNTRY"),false);Check(mi.RecentIncident!=null,"location monitor: a new problem raises the alert again");}
    var mon2=new ClaudeLocationMonitor();
    Check(!mon2.SafeFor(false,false,true)&&mon2.SafeFor(true,false,true)&&!mon2.SafeFor(false,false,false),"location monitor: without bridge only a verified connection is safe");
    Check(!mon2.LockDue(false),"location monitor: no lock before the first check decides");

@@ -888,7 +888,7 @@ namespace AntigravityGeminiDns {
     blockedCountries = string.Join(", ", ClaudeLocationGuard.NormalizeCountries(settings.BlockedCountries).OrderBy(x => x)),
     anthropicUnsupported = string.Join(", ", ClaudeLocationGuard.AnthropicUnsupported),
     anthropicSource = ClaudeLocationGuard.SupportedListSource,
-    locationChecking = locationMon.Checking,
+    locationChecking = checkingShown = locationMon.Checking || rechecking,
     claudeSafe = ClaudeSafe,
     claudeBlockReason = ClaudeSafe ? "" : ClaudeBlockReason(),
     location = locationMon.Verdict == null ? null : new { safe = locationMon.Verdict.Safe, summary = locationMon.Verdict.Summary, reason = locationMon.Verdict.Reason, code = locationMon.Verdict.Code },
@@ -1751,10 +1751,7 @@ namespace AntigravityGeminiDns {
       break;
      case "guard:recheck":
       // Ask Anthropic again right now (the user's "Recheck now"): a new verdict replaces the old one at once.
-      locationMon.Invalidate();
-      PushState(L.En ? "Checking what Anthropic sees…" : "Проверяю, что видит Anthropic…", "info");
-      await GuardTickAsync(true);
-      PushState();
+      await RecheckLocationAsync();
       break;
      case "guard:countries": {
       string raw = root.TryGetProperty("value", out var cv) ? cv.GetString() ?? "" : "";
@@ -2327,6 +2324,47 @@ namespace AntigravityGeminiDns {
    } catch { } finally { bypassChecking = false; }
   }
 
+  bool rechecking, checkingShown;
+  // One location check, logged when the outcome changed. Null when none was due.
+  async Task<LocationVerdict> CheckLocationAsync(bool force) {
+   string before = locationMon.Verdict?.Summary;
+   var r = await locationMon.TickAsync(bridgeActive, settings.BlockedCountries, force, lifeCts.Token);
+   if (r == null || IsDisposed || exiting) return null;
+   _ = CheckClaudeBypassAsync();
+   var v = r.Value.Verdict;
+   if (r.Value.Changed) PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));
+   var was = locationMon.TakeResolved();
+   if (was != null) PushLog(was.Protected ? "OK" : "WARN", (L.En ? "Location guard: the problem from " : "Защита местоположения: проблема от ") + was.Local.ToString("HH:mm:ss") + (L.En ? " is over (" : " устранена (") + was.Reason + ") " + (was.Protected ? (L.En ? "Claude was blocked meanwhile." : "Claude был заблокирован на это время.") : (L.En ? "Claude was NOT blocked meanwhile." : "Claude в это время НЕ был заблокирован.")));
+   if (r.Value.Changed && !v.Safe && !rechecking) PushState("Claude's connection will be blocked: " + v.Reason, "warn");
+   else if (r.Value.Changed || was != null || checkingShown || before != v.Summary) PushState();   // also ends a "Checking…" already on screen
+   return v;
+  }
+
+  // "Recheck now": always runs a fresh check and always says how it ended, also when nothing changed.
+  async Task RecheckLocationAsync() {
+   if (rechecking || exiting || IsDisposed) return;
+   if (!settings.GuardClaude || !settings.GuardLocation) { PushState(L.En ? "Location guard is off" : "Защита местоположения выключена", "warn"); return; }
+   if (busy || !statusKnown) { PushState(L.En ? "AI DNS is busy — press Recheck again when it finishes" : "AI DNS занят — нажмите «Проверить сейчас», когда он закончит", "warn"); return; }
+   rechecking = true;
+   string msg = null, kind = "warn";
+   try {
+    PushState(L.En ? "Checking what Anthropic sees…" : "Проверяю, что видит Anthropic…", "info");
+    LocationVerdict v = null;
+    for (var until = DateTime.UtcNow.AddSeconds(45); v == null && DateTime.UtcNow < until; ) {
+     while (locationMon.Checking && DateTime.UtcNow < until) await Task.Delay(100, lifeCts.Token);   // an older check may have used the old path
+     v = await CheckLocationAsync(true);
+    }
+    msg = (L.En ? "Recheck: " : "Проверка: ") + (v == null ? (L.En ? "no result, try again" : "нет результата, попробуйте ещё раз") : v.Summary + (v.Code == "LOCATION_OK" ? "" : " · " + v.Reason));
+    kind = v?.Code == "LOCATION_OK" ? "good" : "warn";
+   } catch (OperationCanceledException) when (lifeCts.IsCancellationRequested) {
+   } catch (Exception ex) { msg = (L.En ? "Recheck failed: " : "Проверка не удалась: ") + ex.Message; }
+   finally {
+    rechecking = false;
+    if (!IsDisposed && !exiting) { if (msg != null) PushLog(kind == "good" ? "OK" : "WARN", msg); PushState(msg, kind); }
+   }
+   _ = GuardTickAsync(false);
+  }
+
   async Task GuardTickAsync(bool force) {
    if (guardTicking || exiting || IsDisposed || !settings.GuardClaude || !statusKnown) return;
    guardTicking = true;
@@ -2334,15 +2372,10 @@ namespace AntigravityGeminiDns {
     // The location is checked with or without the bridge: a working connection from an allowed location is not blocked just
     // because the bridge is off (without the bridge it must be positively verified).
     if (settings.GuardLocation && !busy) {
-     var r = await locationMon.TickAsync(bridgeActive, settings.BlockedCountries, force, lifeCts.Token);
-     if (r != null && !IsDisposed) _ = CheckClaudeBypassAsync();
-     if (r != null && !IsDisposed && r.Value.Changed) {
-      var v = r.Value.Verdict;
-      PushLog(v.Safe ? "OK" : "WARN", (L.En ? (v.Safe ? "Location guard: " : "Location guard: BLOCKED — ") : (v.Safe ? "Защита местоположения: " : "Защита местоположения: БЛОК — ")) + v.Summary + (v.Safe ? "" : " · " + v.Reason));
-      PushState(v.Safe ? null : "Claude's connection will be blocked: " + v.Reason, v.Safe ? "info" : "warn");
-     }
+     await CheckLocationAsync(force);
     }
-    if (!ClaudeSafe) await LockClaudeFirewallAsync(bridgeActive);
+    // Not awaited: an open admin prompt must not stop the location checks (LockClaudeFirewallAsync runs one at a time by itself).
+    if (!ClaudeSafe) _ = LockClaudeFirewallAsync(bridgeActive);
     else if (killSwitchActive && !busy && !guardLocking && locationMon.UnlockDue()) {
      // Path verified good: remove the lock. With the bridge the leak-shield stays; without it the leak-shield would block
      // Claude's direct route, so both go.

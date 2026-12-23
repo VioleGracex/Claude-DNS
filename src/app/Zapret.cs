@@ -548,6 +548,7 @@ namespace AntigravityGeminiDns {
   const int BypassMax = 12;   // WinDivert limits the filter length
   internal static string[] ResolveClaudeIps() {
    var tasks = BypassHosts.Select(h => System.Net.Dns.GetHostAddressesAsync(h, System.Net.Sockets.AddressFamily.InterNetwork)).ToArray();
+   foreach (var t in tasks) _ = t.ContinueWith(x => _ = x.Exception, TaskContinuationOptions.OnlyOnFaulted);   // a late failure is expected
    try { Task.WaitAll(tasks, 8000); } catch { }
    return tasks.Where(t => t.IsCompletedSuccessfully).SelectMany(t => t.Result).Select(a => a.ToString()).Where(BypassableIp).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
   }

@@ -160,8 +160,8 @@ namespace AntigravityGeminiDns {
   }
  }
  // Shared state machine for both UIs: when to probe, how long a verdict is trusted, and whether our firewall lock is in place.
- // A moment Claude's path was unsafe. Protected becomes true once the firewall lock is in place; until then the UI keeps
- // showing it (a later green check must not hide that Claude was exposed).
+ // A moment Claude's path was unsafe. Protected becomes true once the firewall lock is in place. The UI shows it until a check
+ // confirms an allowed location again; an unconfirmed check does not clear it. What happened stays in the log.
  internal sealed class GuardIncident { public DateTime Local; public string Reason=""; public bool Protected; }
  internal sealed class ClaudeLocationMonitor:IDisposable {
   public LocationVerdict Verdict{get;private set;}
@@ -176,6 +176,9 @@ namespace AntigravityGeminiDns {
   HashSet<string> lockedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   DateTime lastCoverageUtc=DateTime.MinValue;bool lastUncovered;
   public GuardIncident Incident{get;private set;}
+  GuardIncident resolved;
+  // The incident the last good check ended, handed out once (for the log).
+  public GuardIncident TakeResolved(){var i=resolved;resolved=null;return i;}
   public GuardIncident RecentIncident{get{var i=Incident;return i!=null&&DateTime.Now-i.Local<TimeSpan.FromHours(2)?i:null;}}
   DateTime lastUnsafeUtc=DateTime.MinValue;int okStreak;
   // Unlocking waits for a stable path: two good checks in a row and five minutes since the last bad one. Routing that flips
@@ -234,18 +237,25 @@ namespace AntigravityGeminiDns {
    if(!force&&DateTime.UtcNow<nextUtc)return null;
    checking=true;
    try{
-    var env=await Task.Run(()=>EnvironmentInspector.Inspect(true,false,null)).ConfigureAwait(true);
-    var v=await ClaudeLocationGuard.CheckAsync(blocked,env.VpnOrProxyActive,env.VpnSource,ct).ConfigureAwait(true);
+    LocationVerdict v;
+    try{
+     var env=await Task.Run(()=>EnvironmentInspector.Inspect(true,false,null)).WaitAsync(TimeSpan.FromSeconds(10),ct).ConfigureAwait(true);
+     v=await Task.Run(()=>ClaudeLocationGuard.CheckAsync(blocked,env.VpnOrProxyActive,env.VpnSource,ct)).WaitAsync(TimeSpan.FromSeconds(30),ct).ConfigureAwait(true);
+    }catch(TimeoutException){v=new LocationVerdict{Safe=true,Code="LOCATION_UNCONFIRMED",Utc=DateTime.UtcNow,Reason="The location check did not finish in time; not blocking."};}
+    return (v,Apply(v,bridgeActive));
+   }finally{checking=false;}
+  }
+  // Takes over a finished check; true when its outcome differs from the one before.
+  internal bool Apply(LocationVerdict v,bool bridgeActive){
     var prev=Verdict;
     if(!v.Safe){
      okStreak=0;lastUnsafeUtc=DateTime.UtcNow;
      // A new unsafe episode: try the lock now, even if an earlier prompt was declined (no 15-minute wait while exposed).
      if(prev==null||prev.Safe){LastLockTryUtc=DateTime.MinValue;LastLockFailed=false;Incident=new GuardIncident{Local=DateTime.Now,Reason=v.Reason};}
-    }else okStreak++;
+    }else{okStreak++;if(v.Code=="LOCATION_OK"&&Incident!=null){resolved=Incident;Incident=null;}}
     Verdict=v;nextUtc=DateTime.UtcNow+(!v.Safe?TimeSpan.FromSeconds(20):bridgeActive?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(30));
     bool changed=lastCode!=v.Code;lastCode=v.Code;
-    return (v,changed);
-   }finally{checking=false;}
+    return changed;
   }
  }
 }
