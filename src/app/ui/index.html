@@ -900,6 +900,7 @@
       </div>
 
       <div class="top-actions">
+        <button class="btn btn-warn reopen-admin" style="display:none" title="AI DNS is running without admin rights, so it cannot block Claude by itself" onclick="send('app:reopenAdmin')">Reopen as admin</button>
         <button class="btn" title="Auto-detect installed apps &amp; browsers" onclick="send('app:autodetect')">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
           <span class="btn-label">Auto-detect</span>
@@ -1840,6 +1841,7 @@
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Blocks Claude's connections in Windows Firewall when the location is unsafe, or when the bridge is off and the connection can't be verified (the app stays open). A working connection from an allowed location is never blocked. The firewall rule stays in place while AI DNS is closed.</div>
                 <div id="guardFwState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
               </div>
+              <button class="btn btn-sm btn-primary reopen-admin" style="display:none" onclick="send('app:reopenAdmin')">Reopen as admin</button>
               <button id="settingsGuardBtn" class="btn btn-sm btn-danger-ghost" onclick="send('guard:toggle')">Toggle Rule</button>
             </div>
             <div class="shield-row">
@@ -1885,6 +1887,7 @@
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">One Windows prompt now; afterwards AI DNS starts at sign-in with admin rights, blocks Claude instantly with no prompts and keeps guarding it while AI DNS is closed.</div>
                 <div id="elevatedState" style="font-size:11.5px;margin-top:4px;font-weight:600"></div>
               </div>
+              <button class="btn btn-sm btn-primary reopen-admin" style="display:none" onclick="send('app:reopenAdmin')">Reopen as admin</button>
               <button id="tgElevated" class="toggle-track off" onclick="send('startup:elevated',{value:!(state.elevated&&state.elevated.state==='On')})"><span class="toggle-thumb"></span></button>
             </div>
             <div class="shield-row">
@@ -2291,13 +2294,14 @@
     {
       const fw = $('guardFwState');
       if (fw && state.guardPending) {
-        fw.textContent = 'Waiting for Windows — approve the admin prompt if one appears…';
+        fw.textContent = state.elevated && state.elevated.admin ? 'Setting the firewall rule…' : 'Waiting for Windows — approve the admin prompt if one appears…';
         fw.style.color = '#F59E0B';
       } else if (fw) {
         fw.textContent = !state.guardEnabled ? 'Guard off — Claude is not protected'
           : state.guardActive ? 'Firewall: Claude blocked ✓'
+          : state.claudeSafe && state.guardShield ? 'Firewall: direct route to Anthropic blocked ✓ — Claude works only through the safe route'
           : state.claudeSafe ? (state.bridgeActive ? 'Firewall: open (bridge + location verified ✓)' : 'Firewall: open (bridge off, connection verified ✓)')
-          : 'Firewall rule MISSING — Claude is NOT blocked; approve the admin prompt to lock it';
+          : 'Firewall rule MISSING — Claude is NOT blocked' + (state.elevated && state.elevated.admin ? ', trying again' : ' — press \u201cReopen as admin\u201d');
         fw.style.color = !state.guardEnabled ? 'var(--text-muted)' : (state.guardActive || state.claudeSafe) ? '#22C55E' : '#EF4444';
       }
       const loc = $('guardLocState');
@@ -2310,13 +2314,14 @@
       const inc = $('guardIncident');
       if (inc) {
         const gi = state.guardLocation ? state.guardIncident : null;
-        inc.textContent = !gi ? '' : '⚠ ' + gi.time + ' — ' + gi.reason + ' ' + (gi.protected ? 'Claude was blocked.' : 'Claude was NOT blocked (admin prompt declined or pending). Turn on \u201cStart with admin rights\u201d to lock without a prompt.');
+        inc.textContent = !gi ? '' : '⚠ ' + gi.time + ' — ' + gi.reason + ' ' + (gi.protected ? 'Claude was blocked.' : 'Claude was NOT blocked yet: ' + (state.guardLockError ? 'the firewall step failed (' + state.guardLockError + '), trying again.' : state.elevated && state.elevated.admin ? 'the block is being set.' : 'AI DNS has no admin rights. Press \u201cReopen as admin\u201d.'));
         inc.style.color = !gi ? '' : gi.protected ? '#F59E0B' : '#EF4444';
       }
       const al = $('guardAnthropicList');
       if (al) al.textContent = 'Always blocked — not supported by Anthropic (' + (state.anthropicSource || '') + '): ' + (state.anthropicUnsupported || '') + '. Every other country is allowed unless you add it below.';
       const rb = $('guardRecheckBtn');
       if (rb) { rb.disabled = !!state.locationChecking || !state.guardLocation; rb.innerHTML = state.locationChecking ? '<span class="spinner"></span> Checking…' : 'Recheck now'; }
+      document.querySelectorAll('.reopen-admin').forEach(b => { b.style.display = state.elevated && !state.elevated.admin ? '' : 'none'; });
       const tgl = $('tgGuardLocation'); if (tgl) tgl.classList.toggle('off', !state.guardLocation);
       const ci = $('guardCountries'); if (ci && document.activeElement !== ci) ci.value = state.blockedCountries || '';
     }
@@ -3660,6 +3665,7 @@
     'Windows NRPT routes': 'Windows NRPT направляет', 'DNS domains': 'DNS-домены', 'Try:': 'Пример:',
     ', not processes. This app has no AI domains assigned, so AI DNS does not change how it resolves names — the card only launches it and shows when it is running. AI traffic from built-in apps and browser cards is routed by domain regardless of which program sends it.': ', а не процессы. У этого приложения нет ИИ-доменов, поэтому AI DNS не меняет, как оно разрешает имена, — карточка только запускает его и показывает, запущено ли оно. ИИ-трафик встроенных приложений и карточек браузеров направляется по домену, независимо от программы.',
     "Claude's address changed: press Restart on the Unblock page so zapret keeps bypassing it": 'Адрес Claude изменился: нажмите «Перезапуск» на странице «Разблокировка», чтобы zapret и дальше его обходил',
+    'AI DNS is running without admin rights, so it cannot block Claude by itself': 'AI DNS запущен без прав администратора и не может сам блокировать Claude', 'Reopen as admin': 'Перезапустить с правами администратора', 'Setting the firewall rule…': 'Установка правила брандмауэра…', 'Firewall: direct route to Anthropic blocked ✓ — Claude works only through the safe route': 'Брандмауэр: прямой путь к Anthropic закрыт ✓ — Claude работает только через безопасный путь',
     'Flush DNS': 'Очистить DNS', 'DNS cache flushed': 'Кэш DNS очищен', 'Flushing DNS…': 'Очистка DNS…', 'Flushing DNS — approve the admin prompt…': 'Очистка DNS — подтвердите запрос администратора…', 'Could not flush the DNS cache': 'Не удалось очистить кэш DNS',
     // v2.3 lists
     'Checked 2026-12-08: answers Claude and Google with their real addresses, so it does NOT unblock Claude or Antigravity.': 'Проверено 08.12.2026: отдаёт настоящие адреса Claude и Google, поэтому НЕ открывает Claude и Antigravity.',

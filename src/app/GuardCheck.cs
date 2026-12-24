@@ -54,10 +54,14 @@ namespace AntigravityGeminiDns {
     }catch{verdict=null;}   // a check that cannot run is not evidence (same rule as the window)
    }
    string reason=Decide(true,st.Value.Active,verdict);
+   var blocked=ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries);bool? shield=ClaudeLocationGuard.ShieldWanted(verdict,blocked);var fw=ClaudeFirewall.Read();
+   // The rule for direct traffic would also stop a VPN from an allowed country: take it away, the next run can then verify the path.
+   if(!st.Value.Active&&shield==false&&fw?.Shield>0)Program.RunAdmittedAdminMutationAsync("killswitch-unshield",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
    if(reason==null){
+    if(!st.Value.Locked&&shield==true&&fw?.Shield==0)Program.RunAdmittedAdminMutationAsync("killswitch-shield",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
     // Path good (bridge, or verified without it): remove the lock. With the bridge the leak-shield stays; without it both go.
     if(st.Value.Locked){
-     var un=Program.RunAdmittedAdminMutationAsync(st.Value.Active?"killswitch-on":"killswitch-off",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
+     var un=Program.RunAdmittedAdminMutationAsync(ClaudeLocationGuard.UnlockAction(st.Value.Active,verdict,blocked),false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
      if(un.Code==0){try{File.Delete(MarkerPath);}catch{}FileLog.Write("GUARD","OK","Background guard: connection verified, Claude's firewall lock removed");}
     }
     Console.WriteLine("GUARD_SAFE");return 0;
@@ -65,6 +69,7 @@ namespace AntigravityGeminiDns {
    // Already locked: only cover Claude executables installed since (new claude-code version), no other change.
    string action=st.Value.Locked?"killswitch-refresh":"killswitch-lock";
    var res=Program.RunAdmittedAdminMutationAsync(action,false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
+   if(action=="killswitch-lock"&&!(ClaudeFirewall.Read()?.Lock>0)&&ClaudeFirewall.EmergencyLock()){FileLog.Write("GUARD","WARN","killswitch-lock failed (exit "+res.Code+"), blocked with plain firewall commands instead: "+res.Output);res=(0,"");}
    if(res.Code==0&&action=="killswitch-lock"){
     if(st.Value.Active){try{File.WriteAllText(MarkerPath,DateTime.UtcNow.ToString("o"));}catch{}}
     FileLog.Write("GUARD","OK","Background guard (AI DNS closed): Claude's connections blocked in Windows Firewall ("+reason+")");

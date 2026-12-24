@@ -525,7 +525,7 @@ namespace AntigravityGeminiDns {
    return(info,()=>ScriptStore.Verify(staged));
   }
   public static async Task<(int Code,string Output)> Engine(string action,bool trust=false,bool plain=false,string[] servers=null,string template=null,string profileName=null,CancellationToken cancellationToken=default,TimeSpan? deadline=null,bool repair=false,string expectedRevision=null,string[] targetScope=null,long? expectedUntilMs=null,long? notAfterMs=null,string expectedRouteContext=null,string[] expectedRouteDestinations=null,ConflictActionOptions conflictOptions=null) {
-   bool mutating=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh";
+   bool mutating=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield";
    if(mutating&&!ReceiptHold.Admitted)return(1,"{\"Code\":\"DURABLE_ADMISSION_FAILED\"}");
    TimeSpan limit=deadline??Deadline(action);
    cancellationToken.ThrowIfCancellationRequested();
@@ -538,7 +538,7 @@ namespace AntigravityGeminiDns {
    // answers, route context) over the two pipes above instead of starting this exe again for every question.
    foreach(string a in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",prepared.Script("Engine.ps1"),"-Action",action,"-ExePath",prepared.ExePath,"-WriterVersion",AppInfo.Version,"-EngineService"})info.ArgumentList.Add(a);
    if(trust)info.ArgumentList.Add("-TrustProxy");if(plain)info.ArgumentList.Add("-Plain");if(repair&&action=="enable")info.ArgumentList.Add("-Repair");
-   if(((action=="restore"||action=="enable")&&KillSwitchEnabled)||action=="killswitch-on"||action=="killswitch-lock"){
+   if(((action=="restore"||action=="enable")&&KillSwitchEnabled)||action=="killswitch-on"||action=="killswitch-lock"||action=="killswitch-shield"){
     info.ArgumentList.Add("-KillSwitch");
     string ksPaths=string.Join("|",ClaudeGuard.DiscoverClaudeExecutables());
     if(!string.IsNullOrEmpty(ksPaths)){info.ArgumentList.Add("-KillSwitchPaths");info.ArgumentList.Add(ksPaths);}
@@ -707,7 +707,7 @@ namespace AntigravityGeminiDns {
      int childExit=p.ExitCode;
      // This code is emitted only by this executable before it can launch an engine.
      // The parent has just observed its exact child exit, even if the receipt store was unavailable.
-     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh")){
+     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield")){
       PendingElevation.Clear(id);
       return(1,JsonSerializer.Serialize(new{State="Not changed",Code="DURABLE_ADMISSION_FAILED",OperationId=id},JsonOptions));
      }
@@ -840,7 +840,7 @@ namespace AntigravityGeminiDns {
    if(args.Contains("--help")||args.Contains("-h")||args.Contains("/?"))return;
    var knownFlags=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
     "--network","--route-context","--plain","--trust-proxy","--integration","--port53","--doctor","--guard-check","--policy-legacy-preview","--policy-direct-preview",
-    "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch-lock","--killswitch","--no-killswitch",
+    "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch-lock","--killswitch-shield","--killswitch-unshield","--killswitch","--no-killswitch",
     "--autostart-status","--autostart-enable","--autostart-disable",
     "--benchmark","--no-history","--profiles-list","--verify-scripts","--version","--preflight","--codes-list","--repair","--minimized","--claude-cli","--cli","--desktop","--claude-desktop","--gemini-desktop","--gemini","--browser","--no-core"
 #if TESTS
@@ -948,6 +948,8 @@ namespace AntigravityGeminiDns {
    "--bootstrap-synthetic","--alternative-synthetic","--health-synthetic","--connect-synthetic","--catalog-contract-test","--all-contract-tests"};
   static bool IsTestStandCommand(string arg)=>Array.IndexOf(TestStandCommands,arg)>=0;
   [STAThread]public static int Main(string[] args) {
+   // "Reopen as admin": the window that started this copy closes; take its place once it is gone.
+   if(args.Length==2&&args[0]==AdminReopen.Flag){AdminReopen.WaitFor(args[1]);args=Array.Empty<string>();}
    // hidden elevated zapret helper (install / switch / test): no console, no window, no single-instance lock
    if(args.Length>1&&args[0]=="--zapret"){FileLog.Enabled=true;FileLog.Write("ZAPRET","INFO","elevated helper: "+string.Join(" ",args.Skip(2)));int zc=Zapret.RunElevated(args);FileLog.Write("ZAPRET",zc==0?"OK":"ERROR","elevated helper exit "+zc);return zc;}
 #if !TESTS
@@ -1304,12 +1306,12 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
       }
      }
     }
-    string action=args.Contains("--diagnose")||args.Contains("--export-report")?"diagnose":args.Contains("--enable")?"enable":args.Contains("--restore")?"restore":args.Contains("--resolve-conflicts")?"resolve-conflicts":args.Contains("--rollback-conflicts")?"rollback-conflicts":args.Contains("--killswitch-on")?"killswitch-on":args.Contains("--killswitch-off")?"killswitch-off":args.Contains("--killswitch-lock")?"killswitch-lock":args.Contains("--status")?"status":null;
+    string action=args.Contains("--diagnose")||args.Contains("--export-report")?"diagnose":args.Contains("--enable")?"enable":args.Contains("--restore")?"restore":args.Contains("--resolve-conflicts")?"resolve-conflicts":args.Contains("--rollback-conflicts")?"rollback-conflicts":args.Contains("--killswitch-on")?"killswitch-on":args.Contains("--killswitch-off")?"killswitch-off":args.Contains("--killswitch-lock")?"killswitch-lock":args.Contains("--killswitch-shield")?"killswitch-shield":args.Contains("--killswitch-unshield")?"killswitch-unshield":args.Contains("--status")?"status":null;
     if(action!=null) {
      var netArgs=ParseNetworkArgs(args);
      {int sd=Array.IndexOf(args,"--service-dns");if(sd>=0){string v=sd+1<args.Length?args[sd+1]:"";if(action!="enable"||!ServiceDns.ValidSpec(v))throw new ArgumentException("--service-dns requires enable and a valid value");ServiceDns.Spec=v;}}
      string profName=args.Contains("--profile")&&Array.IndexOf(args,"--profile")+1<args.Length?args[Array.IndexOf(args,"--profile")+1]:null;
-     bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh";
+     bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield";
      var conflictOpts=action=="resolve-conflicts"||action=="rollback-conflicts"?new ConflictActionOptions{
       Stale=args.Contains("--resolve-stale"),Nrpt=args.Contains("--resolve-nrpt"),Hosts=args.Contains("--resolve-hosts"),
       Doh=args.Contains("--resolve-doh"),Firewall=args.Contains("--resolve-firewall"),AltHosts=args.Contains("--alt-hosts"),

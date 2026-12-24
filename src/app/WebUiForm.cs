@@ -889,7 +889,7 @@ namespace AntigravityGeminiDns {
     anthropicUnsupported = string.Join(", ", ClaudeLocationGuard.AnthropicUnsupported),
     anthropicSource = ClaudeLocationGuard.SupportedListSource,
     locationChecking = checkingShown = locationMon.Checking || rechecking,
-    claudeSafe = ClaudeSafe,
+    claudeSafe = ClaudeSafe, guardShield = shieldRules > 0, guardLockError = lockError,
     claudeBlockReason = ClaudeSafe ? "" : ClaudeBlockReason(),
     location = locationMon.Verdict == null ? null : new { safe = locationMon.Verdict.Safe, summary = locationMon.Verdict.Summary, reason = locationMon.Verdict.Reason, code = locationMon.Verdict.Code },
     env = new {
@@ -1373,6 +1373,12 @@ namespace AntigravityGeminiDns {
       break;
      case "window:close":
       Close();
+      break;
+     case "app:reopenAdmin":
+      if (Program.IsAdmin()) break;
+      PushState(L.En ? "Approve the Windows prompt…" : "Подтвердите запрос Windows…");
+      if (await Task.Run(AdminReopen.Start)) { exiting = true; Close(); }
+      else PushState(L.En ? "Not reopened — the prompt was declined" : "Не перезапущено — запрос отклонён", "warn");
       break;
      case "window:exit":
       exiting = true;
@@ -2368,12 +2374,34 @@ namespace AntigravityGeminiDns {
 
   // A lock step that timed out may still land later, and the background guard can lock too. What the firewall holds decides,
   // so a lock nobody remembers is found and removed once the path is good.
+  int shieldRules = -1; string lockError = ""; DateTime lastShieldTryUtc = DateTime.MinValue;
+  // Keeps the direct road to Anthropic closed while this PC's own address is in a blocked country, and opens it for a VPN from
+  // an allowed one (with it closed, that connection could never be verified). True when it changed something.
+  async Task<bool> KeepShieldAsync() {
+   if (bridgeActive || !settings.GuardLocation || busy || guardLocking || guardPending != null || shieldRules < 0) return false;
+   var want = ClaudeLocationGuard.ShieldWanted(locationMon.Verdict, ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries));
+   string step = want == true && shieldRules == 0 && ClaudeSafe && !killSwitchActive && Program.IsAdmin() ? "killswitch-shield" : want == false && shieldRules > 0 ? "killswitch-unshield" : null;
+   if (step == null || DateTime.UtcNow - lastShieldTryUtc < (Program.IsAdmin() ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(15))) return false;
+   lastShieldTryUtc = DateTime.UtcNow; guardLocking = true;
+   try {
+    var took = System.Diagnostics.Stopwatch.StartNew();
+    var res = await Program.Elevate(step, cancellationToken: lifeCts.Token);
+    FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"{step} exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s" + (res.Code == 0 ? "" : "\n" + res.Output));
+    lastFirewallUtc = DateTime.MinValue;
+    if (res.Code != 0) return false;
+    PushLog("OK", step == "killswitch-shield" ? (L.En ? "Claude guard: direct connections to Anthropic are blocked, only the safe route works" : "Защита Claude: прямые соединения с Anthropic заблокированы, работает только безопасный путь")
+                                              : (L.En ? "Claude guard: your own address is in an allowed country, direct connections to Anthropic are open" : "Защита Claude: ваш адрес в разрешённой стране, прямые соединения с Anthropic открыты"));
+    locationMon.Invalidate();
+    return true;
+   } finally { guardLocking = false; }
+  }
   async Task SyncFirewallStateAsync() {
    if (guardLocking || guardPending != null || busy || DateTime.UtcNow - lastFirewallUtc < TimeSpan.FromSeconds(10)) return;
    lastFirewallUtc = DateTime.UtcNow;
    var fw = await Task.Run(ClaudeFirewall.Read);
    if (fw == null || IsDisposed || exiting || guardLocking || guardPending != null || busy) return;
    bool locked = fw.Value.Lock > 0;
+   shieldRules = fw.Value.Shield;
    if (locked == killSwitchActive) return;
    killSwitchActive = locked;
    if (locked) { locationMon.MarkLocked(); locationMon.LastUnlockTryUtc = DateTime.MinValue; }
@@ -2417,6 +2445,7 @@ namespace AntigravityGeminiDns {
      await CheckLocationAsync(force);
     }
     await SyncFirewallStateAsync();
+    if (await KeepShieldAsync()) return;
     // Not awaited: an open admin prompt must not stop the location checks (LockClaudeFirewallAsync runs one at a time by itself).
     if (!ClaudeSafe) _ = LockClaudeFirewallAsync(bridgeActive);
     else if (killSwitchActive && !busy && !guardLocking && locationMon.UnlockDue()) {
@@ -2426,7 +2455,8 @@ namespace AntigravityGeminiDns {
      guardPending = "remove"; PushState();
      try {
       var took = System.Diagnostics.Stopwatch.StartNew();
-      var res = await Program.Elevate(bridgeActive ? "killswitch-on" : "killswitch-off", cancellationToken: lifeCts.Token);
+      var res = await Program.Elevate(ClaudeLocationGuard.UnlockAction(bridgeActive, locationMon.Verdict, ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries)), cancellationToken: lifeCts.Token);
+      lastFirewallUtc = DateTime.MinValue;
       FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"unlock exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s" + (res.Code == 0 ? "" : "\n" + res.Output));
       if (res.Code == 0) DnsCache.ForgetClaude();   // Claude must not reuse an address from the bad moment
       locationMon.LastUnlockFailed = res.Code != 0;
@@ -2496,16 +2526,22 @@ namespace AntigravityGeminiDns {
     var took = System.Diagnostics.Stopwatch.StartNew();
     var res = await Program.LockClaudeAsync(lifeCts.Token);
     FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"killswitch-lock exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s\n{res.Output}");
-    if (res.Code != 0) lastFirewallUtc = DateTime.MinValue;   // look at once what it left behind
-    locationMon.LastLockFailed = res.Code != 0;
-    if (res.Code == 0) {
-     killSwitchActive = true; locationMon.MarkLocked();
+    // The firewall itself decides whether Claude is blocked, not the step's own answer; a failed step gets a second, simpler way.
+    var fwNow = await Task.Run(ClaudeFirewall.Read);
+    bool blocked = fwNow == null ? res.Code == 0 : fwNow.Value.Lock > 0;
+    if (!blocked && await Task.Run(ClaudeFirewall.EmergencyLock)) { blocked = true; FileLog.Write("GUARD", "WARN", "the engine did not block Claude; blocked with plain firewall commands instead"); }
+    lastFirewallUtc = DateTime.MinValue;
+    locationMon.LastLockFailed = !blocked;
+    if (blocked) {
+     lockError = ""; killSwitchActive = true; locationMon.MarkLocked();
      if (forLocation && bridgeActive) locationMon.LockOwned = true;
      string why = ClaudeBlockReason();
      PushLog("OK", L.En ? "Claude guard: Claude's connections blocked in Windows Firewall (" + why + "). The app stays open." : "Защита Claude: соединения Claude заблокированы в брандмауэре (" + why + "). Приложение не закрывается.");
      if (DateTime.UtcNow - lastGuardToastUtc > TimeSpan.FromSeconds(10)) { lastGuardToastUtc = DateTime.UtcNow; ShowTrayWarning((L.En ? "Claude's connection blocked — " : "Соединение Claude заблокировано — ") + why); }
     } else {
-     PushLog("WARN", L.En ? "Claude guard: firewall lock not installed (" + ExtractEngineError(res.Output, res.Code) + "). Claude is NOT protected — approve the admin prompt, or turn on \"Start with admin rights\" so locking needs no prompt." : "Защита Claude: блок брандмауэра не установлен (" + ExtractEngineError(res.Output, res.Code) + "). Claude НЕ защищён — подтвердите запрос администратора или включите «Запуск с правами администратора», чтобы блок ставился без запроса.");
+     lockError = ExtractEngineError(res.Output, res.Code);
+     PushLog("WARN", L.En ? "Claude guard: Claude is NOT blocked — the firewall step failed (" + lockError + "). " + (Program.IsAdmin() ? "Trying again in 30 seconds." : "Press \"Reopen as admin\" so AI DNS can block it by itself.")
+      : "Защита Claude: Claude НЕ заблокирован — шаг брандмауэра не удался (" + lockError + "). " + (Program.IsAdmin() ? "Повтор через 30 секунд." : "Нажмите «Перезапустить с правами администратора», чтобы AI DNS блокировал сам."));
     }
     PushState();
    } catch { locationMon.LastLockFailed = true; }

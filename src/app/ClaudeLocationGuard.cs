@@ -123,6 +123,21 @@ namespace AntigravityGeminiDns {
    return v;
   }
 
+  // Must direct traffic to Anthropic stay blocked at all times? Yes while this PC's own address is in a blocked country: DNS that
+  // slips to Anthropic's real address then reaches nothing, instead of being noticed a minute later. No when the own address is
+  // allowed (a VPN). Null = not known, or a VPN that carries only part of the traffic: change nothing.
+  internal static bool? ShieldWanted(LocationVerdict v,ISet<string> blocked){
+   string dc=(v?.DirectCountry??"").ToUpperInvariant();
+   if(dc.Length!=2||dc=="XX")return null;
+   if(!blocked.Contains(dc)&&dc!="T1")return false;
+   return !v.VpnOrProxy||!v.Safe?true:null;
+  }
+  // Which step removes the lock: keep the direct route closed unless it is known to be fine.
+  internal static string UnlockAction(bool bridgeActive,LocationVerdict v,ISet<string> blocked){
+   var want=ShieldWanted(v,blocked);
+   return bridgeActive||want==true||(want==null&&v?.VpnOrProxy!=true)?"killswitch-shield":"killswitch-off";
+  }
+
   static async Task<TraceResult> TraceAsync(string url,bool useProxy,CancellationToken ct){
    var r=new TraceResult{Url=url};var clock=System.Diagnostics.Stopwatch.StartNew();
    try{

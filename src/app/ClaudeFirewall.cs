@@ -16,6 +16,28 @@ namespace AntigravityGeminiDns {
     return k == null ? null : Count(k.GetValueNames().Where(n => n.StartsWith("CLAUDEDNS-", StringComparison.OrdinalIgnoreCase)).Select(n => (n, k.GetValue(n) as string ?? "")));
    } catch { return null; }
   }
+  // Second, independent way to block, used when the engine's own step fails: plain firewall commands, no engine script.
+  internal static string EmergencyScript(System.Collections.Generic.IEnumerable<string> programs) {
+   var sb = new System.Text.StringBuilder("$ErrorActionPreference='Continue';");
+   void Rule(string name, string display, string rest) => sb.Append($"if(!(Get-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue)){{New-NetFirewallRule -Name '{name}' -DisplayName '{display}' -Group 'Claude DNS' -Direction Outbound -Action Block -Enabled True -Profile Any {rest}|Out-Null}}else{{Enable-NetFirewallRule -Name '{name}'}};");
+   foreach (var p in programs) {
+    string tag = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(p.ToLowerInvariant())))[..12];
+    Rule("CLAUDEDNS-KillSwitch-" + tag, "Claude DNS Kill-Switch (" + Path.GetFileName(p).Replace("'", "''") + ")", "-Program '" + p.Replace("'", "''") + "' -Protocol Any");
+   }
+   Rule("CLAUDEDNS-LeakShield-DirectIPv4", "Claude DNS Leak-Shield (Direct Anthropic IPv4 Block)", "-Protocol Any -RemoteAddress '160.79.104.0/23','35.190.46.17','34.54.194.141'");
+   Rule("CLAUDEDNS-LeakShield-DirectIPv6", "Claude DNS Leak-Shield (Direct Anthropic IPv6 Block)", "-Protocol Any -RemoteAddress '2607:6bc0::/48','2600:1901:0:b25e::'");
+   return sb.ToString();
+  }
+  // Needs admin rights. True when Windows Firewall really holds a block on Claude afterwards.
+  public static bool EmergencyLock() {
+   if (!Program.IsAdmin()) return false;
+   try {
+    string cmd = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(EmergencyScript(ClaudeGuard.DiscoverClaudeExecutables())));
+    using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + cmd) { UseShellExecute = false, CreateNoWindow = true });
+    p.WaitForExit(60000);
+   } catch { }
+   return Read()?.Lock > 0;
+  }
   internal static (int Lock, int Shield) Count(System.Collections.Generic.IEnumerable<(string Name, string Rule)> rules) {
    var on = rules.Where(r => r.Rule.Contains("|Active=TRUE|", StringComparison.OrdinalIgnoreCase)).Select(r => r.Name).ToList();
    return (on.Count(n => n.StartsWith("CLAUDEDNS-KillSwitch-", StringComparison.OrdinalIgnoreCase)), on.Count(n => n.StartsWith("CLAUDEDNS-LeakShield-", StringComparison.OrdinalIgnoreCase)));
@@ -41,6 +63,22 @@ namespace AntigravityGeminiDns {
     File.Delete(Note);
     return fresh;
    } catch { return false; }
+  }
+ }
+
+ // The "Reopen as admin" button: one Windows prompt, then this window hands over to a copy with admin rights.
+ internal static class AdminReopen {
+  internal const string Flag = "--reopen-after";
+  // False when the prompt was declined: the current window simply stays.
+  public static bool Start() {
+   try { return Process.Start(new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true, Verb = "runas", Arguments = Flag + " " + Environment.ProcessId }) != null; }
+   catch (System.ComponentModel.Win32Exception) { return false; }
+  }
+  internal static void WaitFor(string pid) {
+   try {
+    using var p = Process.GetProcessById(int.Parse(pid));
+    if (AppInfo.IsOwnExeName(p.ProcessName) && !p.WaitForExit(15000)) { p.Kill(); p.WaitForExit(3000); }
+   } catch { }
   }
  }
 
