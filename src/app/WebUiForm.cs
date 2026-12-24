@@ -889,7 +889,7 @@ namespace AntigravityGeminiDns {
     anthropicUnsupported = string.Join(", ", ClaudeLocationGuard.AnthropicUnsupported),
     anthropicSource = ClaudeLocationGuard.SupportedListSource,
     locationChecking = checkingShown = locationMon.Checking || rechecking,
-    claudeSafe = ClaudeSafe, guardShield = shieldRules > 0, guardLockError = lockError,
+    claudeSafe = ClaudeSafe, guardShield = shieldMode is ShieldMode.Full or ShieldMode.Vpn, guardLockError = lockError,
     claudeBlockReason = ClaudeSafe ? "" : ClaudeBlockReason(),
     location = locationMon.Verdict == null ? null : new { safe = locationMon.Verdict.Safe, summary = locationMon.Verdict.Summary, reason = locationMon.Verdict.Reason, code = locationMon.Verdict.Code },
     env = new {
@@ -2374,25 +2374,32 @@ namespace AntigravityGeminiDns {
 
   // A lock step that timed out may still land later, and the background guard can lock too. What the firewall holds decides,
   // so a lock nobody remembers is found and removed once the path is good.
-  int shieldRules = -1; string lockError = ""; DateTime lastShieldTryUtc = DateTime.MinValue;
-  // Keeps the direct road to Anthropic closed while this PC's own address is in a blocked country, and opens it for a VPN from
-  // an allowed one (with it closed, that connection could never be verified). True when it changed something.
-  async Task<bool> KeepShieldAsync() {
-   if (bridgeActive || !settings.GuardLocation || busy || guardLocking || guardPending != null || shieldRules < 0) return false;
-   var want = ClaudeLocationGuard.ShieldWanted(locationMon.Verdict, ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries));
-   string step = want == true && shieldRules == 0 && ClaudeSafe && !killSwitchActive && Program.IsAdmin() ? "killswitch-shield" : want == false && shieldRules > 0 ? "killswitch-unshield" : null;
-   if (step == null || DateTime.UtcNow - lastShieldTryUtc < (Program.IsAdmin() ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(15))) return false;
+  ShieldMode? shieldMode; string lockError = ""; DateTime lastShieldTryUtc = DateTime.MinValue, lastShieldOkUtc = DateTime.MinValue; GuardStep lastShieldOk;
+  // What to do next, decided by the tested GuardPlan from what is known now.
+  GuardStep NextGuardStep() {
+   var v = locationMon.Verdict;
+   var want = settings.GuardLocation ? GuardPlan.Want(v?.Route, ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries)) : null;
+   return GuardPlan.Next(new GuardFacts(settings.GuardClaude, bridgeActive, ClaudeSafe, v?.Safe == false, killSwitchActive, shieldMode ?? (bridgeActive ? ShieldMode.Full : want ?? ShieldMode.Off), want, v?.Exposed == true));
+  }
+  // Sets how open the direct road to Anthropic is. Without admin rights Windows asks, so a declined prompt is not repeated for 15 minutes.
+  async Task SetShieldAsync(GuardStep step) {
+   if (busy || guardLocking || guardPending != null || DateTime.UtcNow - lastShieldTryUtc < (Program.IsAdmin() ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(15))) return;
+   // Set a moment ago and already "wrong" again: do not repeat it all day long.
+   if (step == lastShieldOk && DateTime.UtcNow - lastShieldOkUtc < TimeSpan.FromMinutes(5)) return;
    lastShieldTryUtc = DateTime.UtcNow; guardLocking = true;
    try {
+    string action = GuardPlan.Action(step);
     var took = System.Diagnostics.Stopwatch.StartNew();
-    var res = await Program.Elevate(step, cancellationToken: lifeCts.Token);
-    FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"{step} exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s" + (res.Code == 0 ? "" : "\n" + res.Output));
+    var res = await Program.Elevate(action, cancellationToken: lifeCts.Token);
+    FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"{action} exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s" + (res.Code == 0 ? "" : "\n" + res.Output));
     lastFirewallUtc = DateTime.MinValue;
-    if (res.Code != 0) return false;
-    PushLog("OK", step == "killswitch-shield" ? (L.En ? "Claude guard: direct connections to Anthropic are blocked, only the safe route works" : "Защита Claude: прямые соединения с Anthropic заблокированы, работает только безопасный путь")
-                                              : (L.En ? "Claude guard: your own address is in an allowed country, direct connections to Anthropic are open" : "Защита Claude: ваш адрес в разрешённой стране, прямые соединения с Anthropic открыты"));
     locationMon.Invalidate();
-    return true;
+    if (res.Code != 0) return;
+    lastShieldOk = step; lastShieldOkUtc = DateTime.UtcNow;
+    lastShieldTryUtc = DateTime.MinValue;   // it worked: the next change (a VPN going up or down) may follow at once
+    PushLog("OK", step == GuardStep.ShieldFull ? (L.En ? "Claude guard: direct connections to Anthropic are blocked, only the safe route works" : "Защита Claude: прямые соединения с Anthropic заблокированы, работает только безопасный путь")
+                : step == GuardStep.ShieldVpn ? (L.En ? "Claude guard: Anthropic is reachable only through your VPN; if it drops, nothing gets out" : "Защита Claude: Anthropic доступен только через ваш VPN; если он отключится, наружу ничего не уйдёт")
+                                              : (L.En ? "Claude guard: your own address is in an allowed country, direct connections to Anthropic are open" : "Защита Claude: ваш адрес в разрешённой стране, прямые соединения с Anthropic открыты"));
    } finally { guardLocking = false; }
   }
   async Task SyncFirewallStateAsync() {
@@ -2401,7 +2408,7 @@ namespace AntigravityGeminiDns {
    var fw = await Task.Run(ClaudeFirewall.Read);
    if (fw == null || IsDisposed || exiting || guardLocking || guardPending != null || busy) return;
    bool locked = fw.Value.Lock > 0;
-   shieldRules = fw.Value.Shield;
+   shieldMode = fw.Value.Mode;
    if (locked == killSwitchActive) return;
    killSwitchActive = locked;
    if (locked) { locationMon.MarkLocked(); locationMon.LastUnlockTryUtc = DateTime.MinValue; }
@@ -2445,17 +2452,17 @@ namespace AntigravityGeminiDns {
      await CheckLocationAsync(force);
     }
     await SyncFirewallStateAsync();
-    if (await KeepShieldAsync()) return;
-    // Not awaited: an open admin prompt must not stop the location checks (LockClaudeFirewallAsync runs one at a time by itself).
-    if (!ClaudeSafe) _ = LockClaudeFirewallAsync(bridgeActive);
-    else if (killSwitchActive && !busy && !guardLocking && locationMon.UnlockDue()) {
-     // Path verified good: remove the lock. With the bridge the leak-shield stays; without it the leak-shield would block
-     // Claude's direct route, so both go.
+    var step = NextGuardStep();
+    // Not awaited: an open admin prompt must not stop the location checks (each of these runs one at a time by itself).
+    if (step == GuardStep.Lock || (step == GuardStep.None && !ClaudeSafe)) _ = LockClaudeFirewallAsync(bridgeActive);   // already locked: only covers new Claude programs
+    else if (step is GuardStep.ShieldFull or GuardStep.ShieldVpn or GuardStep.ShieldOff) _ = SetShieldAsync(step);
+    else if (step == GuardStep.Unlock && !busy && !guardLocking && locationMon.UnlockDue()) {
+     // Path verified good and the right rule for direct traffic in place: remove the lock on Claude's programs.
      locationMon.LastUnlockTryUtc = DateTime.UtcNow;
      guardPending = "remove"; PushState();
      try {
       var took = System.Diagnostics.Stopwatch.StartNew();
-      var res = await Program.Elevate(ClaudeLocationGuard.UnlockAction(bridgeActive, locationMon.Verdict, ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries)), cancellationToken: lifeCts.Token);
+      var res = await Program.Elevate(GuardPlan.Action(step), cancellationToken: lifeCts.Token);
       lastFirewallUtc = DateTime.MinValue;
       FileLog.Write("ENGINE", res.Code == 0 ? "OK" : "ERROR", $"unlock exit={res.Code} in {took.Elapsed.TotalSeconds:0.0}s" + (res.Code == 0 ? "" : "\n" + res.Output));
       if (res.Code == 0) DnsCache.ForgetClaude();   // Claude must not reuse an address from the bad moment
@@ -2529,7 +2536,8 @@ namespace AntigravityGeminiDns {
     // The firewall itself decides whether Claude is blocked, not the step's own answer; a failed step gets a second, simpler way.
     var fwNow = await Task.Run(ClaudeFirewall.Read);
     bool blocked = fwNow == null ? res.Code == 0 : fwNow.Value.Lock > 0;
-    if (!blocked && await Task.Run(ClaudeFirewall.EmergencyLock)) { blocked = true; FileLog.Write("GUARD", "WARN", "the engine did not block Claude; blocked with plain firewall commands instead"); }
+    // Also when only some programs were refused: the second way covers every one it can.
+    if ((!blocked || res.Code != 0) && await Task.Run(ClaudeFirewall.EmergencyLock)) { blocked = true; FileLog.Write("GUARD", "WARN", "the engine did not block Claude completely; blocked with plain firewall commands instead"); }
     lastFirewallUtc = DateTime.MinValue;
     locationMon.LastLockFailed = !blocked;
     if (blocked) {

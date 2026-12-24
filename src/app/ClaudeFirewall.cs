@@ -10,10 +10,13 @@ namespace AntigravityGeminiDns {
  internal static class ClaudeFirewall {
   const string Store = @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
   // Null when the store cannot be read (then nothing is concluded).
-  public static (int Lock, int Shield)? Read() {
+  public static (int Lock, int Shield, ShieldMode Mode)? Read() {
    try {
     using var k = Registry.LocalMachine.OpenSubKey(Store, false);
-    return k == null ? null : Count(k.GetValueNames().Where(n => n.StartsWith("CLAUDEDNS-", StringComparison.OrdinalIgnoreCase)).Select(n => (n, k.GetValue(n) as string ?? "")));
+    if (k == null) return null;
+    var rules = k.GetValueNames().Where(n => n.StartsWith("CLAUDEDNS-", StringComparison.OrdinalIgnoreCase)).Select(n => (n, k.GetValue(n) as string ?? "")).ToArray();
+    var c = Count(rules); var way = AnthropicRoute.WayOut();
+    return (c.Lock, c.Shield, ModeOf(rules, way.Id, way.Tunnel, AnthropicRoute.OtherWaysOut()));
    } catch { return null; }
   }
   // Second, independent way to block, used when the engine's own step fails: plain firewall commands, no engine script.
@@ -37,6 +40,18 @@ namespace AntigravityGeminiDns {
     p.WaitForExit(60000);
    } catch { }
    return Read()?.Lock > 0;
+  }
+  // Pure. What the rules for direct traffic amount to on this PC right now. Only a complete pair (IPv4 and IPv6) counts.
+  internal static ShieldMode ModeOf(System.Collections.Generic.IEnumerable<(string Name, string Rule)> rules, string way, bool tunnel, System.Collections.Generic.IEnumerable<string> otherWays) {
+   var on = rules.Where(r => r.Rule.Contains("|Active=TRUE|", StringComparison.OrdinalIgnoreCase)).ToList();
+   string Rule(string part) => on.FirstOrDefault(r => r.Name.StartsWith("CLAUDEDNS-LeakShield-" + part, StringComparison.OrdinalIgnoreCase)).Rule;
+   if (Rule("DirectIPv4")?.Contains("160.79.104.0") == true && Rule("DirectIPv6")?.Contains("2607:6bc0:", StringComparison.OrdinalIgnoreCase) == true) return ShieldMode.Full;
+   string v4 = Rule("Vpn4-"), v6 = Rule("Vpn6-");
+   if (v4 == null || v6 == null) return ShieldMode.Off;
+   bool Closed(string id) => id.Length > 0 && v4.Contains(id, StringComparison.OrdinalIgnoreCase) && v6.Contains(id, StringComparison.OrdinalIgnoreCase);
+   if (tunnel && Closed(way)) return ShieldMode.Full;        // the VPN in use now is on the closed list (another VPN before)
+   if (otherWays.Any(o => !Closed(o)) || (!tunnel && !Closed(way))) return ShieldMode.Off;   // an adapter added since is open
+   return ShieldMode.Vpn;
   }
   internal static (int Lock, int Shield) Count(System.Collections.Generic.IEnumerable<(string Name, string Rule)> rules) {
    var on = rules.Where(r => r.Rule.Contains("|Active=TRUE|", StringComparison.OrdinalIgnoreCase)).Select(r => r.Name).ToList();

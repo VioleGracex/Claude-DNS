@@ -12,17 +12,20 @@ namespace AntigravityGeminiDns {
  // through the same path Claude uses (Windows resolver + system proxy). Anything it cannot prove safe is blocked (fail-closed).
  internal sealed class TraceResult {
   public string Url="";public bool Ok;public string Ip="";public string Country="";public string Error="";public string Dns="";public int Ms;
+  public bool Refused;   // nothing was sent: the way there would have shown a bad (or unknown) address
   // One log token: host -> the addresses Windows gave for it, what Anthropic answered, how long it took.
   public string Line=>new Uri(Url).Host+" -> "+(Dns==""?"DNS failed":Dns)+" = "+(Ok?Country+" "+Ip:"FAILED "+Error)+" ("+Ms+" ms)";
  }
  internal sealed class LocationVerdict {
   public bool Safe;
-  public string Code="";      // LOCATION_OK, LOCATION_UNCONFIRMED (allowed), LOCATION_BLOCKED_COUNTRY, LOCATION_LOCAL_IP, LOCATION_TOR, LOCATION_REAL_IP_EXPOSED, LOCATION_MISMATCH, LOCATION_REJECTED_BY_ANTHROPIC
+  public string Code="";      // LOCATION_OK, LOCATION_UNCONFIRMED (allowed), LOCATION_BLOCKED_COUNTRY, LOCATION_LOCAL_IP, LOCATION_TOR, LOCATION_REAL_IP_EXPOSED, LOCATION_ROUTE_UNKNOWN, LOCATION_REJECTED_BY_ANTHROPIC
   public string Reason="";
   public string AnthropicIp="",AnthropicCountry="";
   public string DirectIp="",DirectCountry="";
   public bool VpnOrProxy;public string VpnSource="";
   public DateTime Utc;
+  public ExitRoute Route;   // how direct traffic to Anthropic would leave this PC; null = not known
+  public bool Exposed;        // a Claude name points straight at Anthropic, and this PC may not be seen there
   public string Detail="";   // per-host evidence for the log
   public string Summary=>(Safe?(Code=="LOCATION_UNCONFIRMED"?"OK (unconfirmed)":"OK"):"BLOCKED")+" · Anthropic sees "+(string.IsNullOrEmpty(AnthropicCountry)?"?":AnthropicCountry)+(string.IsNullOrEmpty(AnthropicIp)?"":" ("+AnthropicIp+")")
    +(string.IsNullOrEmpty(DirectCountry)?"":" · local "+DirectCountry+(string.IsNullOrEmpty(DirectIp)?"":" ("+DirectIp+")"))
@@ -48,7 +51,7 @@ namespace AntigravityGeminiDns {
    "https://console.anthropic.com/cdn-cgi/trace"
   };
   // Direct (no proxy) egress: what the internet sees from this PC without the bridge.
-  internal static readonly string[] DirectTraceUrls={"https://1.1.1.1/cdn-cgi/trace","https://1.0.0.1/cdn-cgi/trace"};
+  internal static readonly string[] DirectTraceUrls={"https://1.1.1.1/cdn-cgi/trace","https://1.0.0.1/cdn-cgi/trace","https://www.cloudflare.com/cdn-cgi/trace"};
 
   public static HashSet<string> NormalizeCountries(IEnumerable<string> list){
    var set=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -93,6 +96,13 @@ namespace AntigravityGeminiDns {
    var ok=(anthropic??Array.Empty<TraceResult>()).Where(r=>r!=null&&r.Ok).ToList();
    LocationVerdict Block(string code,string reason){v.Safe=false;v.Code=code;v.Reason=reason;return v;}
    LocationVerdict Unconfirmed(string reason){v.Safe=true;v.Code="LOCATION_UNCONFIRMED";v.Reason=reason;return v;}
+   var refused=(anthropic??Array.Empty<TraceResult>()).Where(r=>r!=null&&r.Refused).ToList();
+   v.Exposed=refused.Count>0;
+   if(ok.Count==0&&refused.Count>0){
+    var known=refused.FirstOrDefault(r=>AnthropicRoute.Known(r.Country)||r.Country=="T1");
+    return known!=null?Block("LOCATION_REAL_IP_EXPOSED","Claude would reach Anthropic from "+known.Country+(known.Ip==""?"":" ("+known.Ip+")")+" — nothing was sent.")
+     :Block("LOCATION_ROUTE_UNKNOWN","Claude would reach Anthropic directly, and this PC's own country could not be checked — nothing was sent.");
+   }
    if(ok.Count==0){
     if(apiGateStatus==403)return Block("LOCATION_REJECTED_BY_ANTHROPIC","Anthropic's API rejects this connection (HTTP 403: unsupported region or flagged VPN/proxy/hosting IP).");
     return Unconfirmed("Could not ask Anthropic's edge which location it sees ("+string.Join("; ",(anthropic??Array.Empty<TraceResult>()).Select(r=>r?.Error).Where(e=>!string.IsNullOrEmpty(e)).Take(2))+"); not blocking.");
@@ -123,26 +133,15 @@ namespace AntigravityGeminiDns {
    return v;
   }
 
-  // Must direct traffic to Anthropic stay blocked at all times? Yes while this PC's own address is in a blocked country: DNS that
-  // slips to Anthropic's real address then reaches nothing, instead of being noticed a minute later. No when the own address is
-  // allowed (a VPN). Null = not known, or a VPN that carries only part of the traffic: change nothing.
-  internal static bool? ShieldWanted(LocationVerdict v,ISet<string> blocked){
-   string dc=(v?.DirectCountry??"").ToUpperInvariant();
-   if(dc.Length!=2||dc=="XX")return null;
-   if(!blocked.Contains(dc)&&dc!="T1")return false;
-   return !v.VpnOrProxy||!v.Safe?true:null;
-  }
-  // Which step removes the lock: keep the direct route closed unless it is known to be fine.
-  internal static string UnlockAction(bool bridgeActive,LocationVerdict v,ISet<string> blocked){
-   var want=ShieldWanted(v,blocked);
-   return bridgeActive||want==true||(want==null&&v?.VpnOrProxy!=true)?"killswitch-shield":"killswitch-off";
-  }
+  // This PC's own address, asked without a proxy and never at Anthropic.
+  internal static Task<TraceResult> OwnAddressAsync(string url,CancellationToken ct)=>TraceAsync(url,null,ct);
 
-  static async Task<TraceResult> TraceAsync(string url,bool useProxy,CancellationToken ct){
+  // proxy null: straight from this PC. Every connection passes AnthropicRoute, so a real Anthropic address is reached only from an allowed country.
+  static async Task<TraceResult> TraceAsync(string url,IWebProxy proxy,CancellationToken ct){
    var r=new TraceResult{Url=url};var clock=System.Diagnostics.Stopwatch.StartNew();
    try{
-    if(useProxy)try{r.Dns=string.Join("+",(await Dns.GetHostAddressesAsync(new Uri(url).Host,ct).WaitAsync(TimeSpan.FromSeconds(5),ct).ConfigureAwait(false)).Select(a=>a.ToString()).Take(4));}catch(Exception)when(!ct.IsCancellationRequested){}
-    using var handler=new HttpClientHandler{UseProxy=useProxy,UseCookies=false,AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.All};
+    using var handler=new SocketsHttpHandler{UseProxy=proxy!=null,Proxy=proxy,UseCookies=false,AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.All,
+     ConnectCallback=AnthropicRoute.Connect(all=>r.Dns=string.Join("+",all.Select(a=>a.ToString()).Take(4)))};
     using var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7)};
     http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
     using var resp=await http.GetAsync(url,ct).ConfigureAwait(false);
@@ -151,15 +150,18 @@ namespace AntigravityGeminiDns {
     if(!d.TryGetValue("ip",out var ip)||!d.TryGetValue("loc",out var loc)){r.Error=new Uri(url).Host+": no trace";return r;}
     r.Ip=ip;r.Country=(loc??"").ToUpperInvariant();r.Ok=true;
    }catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
-   catch(Exception e){r.Error=new Uri(url).Host+": "+(e.InnerException?.Message??e.Message);}
+   catch(Exception e){
+    for(var x=e;x!=null;x=x.InnerException)if(x is DirectRouteRefusedException)r.Refused=true;
+    r.Error=new Uri(url).Host+": "+(e.InnerException?.Message??e.Message);
+   }
    finally{r.Ms=(int)clock.ElapsedMilliseconds;}
    return r;
   }
 
   // Unauthenticated request: carries no account, cookie or key. Returns the HTTP status, or 0 when unreachable.
-  static async Task<int> ApiGateAsync(CancellationToken ct){
+  static async Task<int> ApiGateAsync(IWebProxy proxy,CancellationToken ct){
    try{
-    using var handler=new HttpClientHandler{UseProxy=true,UseCookies=false,AllowAutoRedirect=false};
+    using var handler=new SocketsHttpHandler{UseProxy=proxy!=null,Proxy=proxy,UseCookies=false,AllowAutoRedirect=false,ConnectCallback=AnthropicRoute.Connect()};
     using var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(7)};
     using var req=new HttpRequestMessage(HttpMethod.Get,"https://api.anthropic.com/v1/models");
     req.Headers.TryAddWithoutValidation("anthropic-version","2023-06-01");
@@ -168,18 +170,41 @@ namespace AntigravityGeminiDns {
    }catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
    catch{return 0;}
   }
+  // Order matters: first where this PC (and the system proxy) really is, asked at Cloudflare. Anthropic is asked only over a way
+  // that is not known to be bad; otherwise nothing is sent and the answer is "blocked".
   public static async Task<LocationVerdict> CheckAsync(IEnumerable<string> blockedList,bool vpnOrProxy,string vpnSource,CancellationToken ct){
+   AnthropicRoute.ExtraBlocked=blockedList??Array.Empty<string>();
    var blocked=EffectiveBlocked(blockedList);   // Anthropic-unsupported locations + the user's extras
-   var anthropicTasks=AnthropicTraceUrls.Select(u=>TraceAsync(u,true,ct)).ToArray();
-   var gateTask=ApiGateAsync(ct);
-   TraceResult direct=null;
-   foreach(var u in DirectTraceUrls){direct=await TraceAsync(u,false,ct).ConfigureAwait(false);if(direct.Ok)break;}
-   var anthropic=await Task.WhenAll(anthropicTasks).ConfigureAwait(false);
-   int gate=await gateTask.ConfigureAwait(false);
-   var v=Evaluate(anthropic,direct,vpnOrProxy,vpnSource,blocked,DateTime.UtcNow,gate);
-   v.Detail=string.Join(" | ",anthropic.Select(r=>r.Line))+" | API gate HTTP "+gate+" | direct "+(direct?.Ok==true?direct.Country+" "+direct.Ip:"unknown");
+   var proxy=HttpClient.DefaultProxy;
+   if(!AnthropicTraceUrls.Any(u=>AnthropicRoute.Proxied(new Uri(u),proxy)))proxy=null;
+   return await CheckCore(blocked,vpnOrProxy,vpnSource,()=>AnthropicRoute.LookAsync(ct,true),proxy==null?null:()=>TraceAsync(AnthropicRoute.ProxyTraceUrl,proxy,ct),u=>TraceAsync(u,proxy,ct),()=>ApiGateAsync(proxy,ct)).ConfigureAwait(false);
+  }
+  // The order of questions, with the network handed in, so every case can be tested without any.
+  internal static async Task<LocationVerdict> CheckCore(ISet<string> blocked,bool vpnOrProxy,string vpnSource,Func<Task<ExitRoute>> look,Func<Task<TraceResult>> askProxy,Func<string,Task<TraceResult>> ask,Func<Task<int>> askGate){
+   var route=await look().ConfigureAwait(false);
+   var direct=new TraceResult{Url=DirectTraceUrls[0],Ok=route.Country!="",Country=route.Country,Ip=route.Ip};
+   var viaProxy=askProxy==null?null:await askProxy().ConfigureAwait(false);
+   // One question first: when it already shows a bad place, the other hosts and the API are not asked at all.
+   var results=new List<TraceResult>();int gate=0;
+   if(ProxyMayAsk(viaProxy,blocked)){
+    results.Add(await ask(AnthropicTraceUrls[0]).ConfigureAwait(false));
+    if(!Bad(results[0],blocked)){
+     var rest=AnthropicTraceUrls.Skip(1).Select(ask).ToArray();
+     var gateTask=askGate();
+     results.AddRange(await Task.WhenAll(rest).ConfigureAwait(false));gate=await gateTask.ConfigureAwait(false);
+    }
+   }else results.Add(new TraceResult{Url=AnthropicTraceUrls[0],Refused=viaProxy.Ok,Country=viaProxy.Country,Ip=viaProxy.Ip,Error="not sent: the system proxy "+(viaProxy.Ok?"leaves from "+viaProxy.Country:"could not be checked")});
+   foreach(var r in results.Where(r=>r.Refused&&r.Country==""))
+    {r.Country=route.Split?"":route.Country;r.Ip=route.Split?"":route.Ip;}
+   var v=Evaluate(results,direct,vpnOrProxy,vpnSource,blocked,DateTime.UtcNow,gate);
+   v.Route=route;
+   v.Detail=string.Join(" | ",results.Select(r=>r.Line))+" | API gate HTTP "+gate+" | direct "+(direct.Ok?direct.Country+" "+direct.Ip:"unknown")+(route.Tunnel?" tunnel":"")+(route.Split?" split":"")+(viaProxy==null?"":" | proxy "+(viaProxy.Ok?viaProxy.Country+" "+viaProxy.Ip:"unknown"));
    return v;
   }
+  // No proxy in the way, or one whose exit is known and allowed.
+  internal static bool ProxyMayAsk(TraceResult viaProxy,ISet<string> blocked)=>viaProxy==null||(viaProxy.Ok&&AnthropicRoute.Known(viaProxy.Country)&&!blocked.Contains(viaProxy.Country));
+  internal static async Task<bool> ProxyAllowedAsync(IWebProxy proxy,CancellationToken ct)=>ProxyMayAsk(await TraceAsync(AnthropicRoute.ProxyTraceUrl,proxy,ct).ConfigureAwait(false),AnthropicRoute.Blocked);
+  static bool Bad(TraceResult r,ISet<string> blocked)=>r.Ok&&(r.Country=="T1"||blocked.Contains(r.Country)||IsLocalAddress(r.Ip));
  }
  // Shared state machine for both UIs: when to probe, how long a verdict is trusted, and whether our firewall lock is in place.
  // A moment Claude's path was unsafe. Protected becomes true once the firewall lock is in place. The UI shows it until a check

@@ -163,6 +163,8 @@ namespace AntigravityGeminiDns {
   // Short deadline of the unelevated CIM pre-check that runs before any UAC prompt.
   public static readonly TimeSpan GuardDeadline=TimeSpan.FromSeconds(10);
   // enable/resolve-conflicts can validate DoH+TLS answers or re-apply policies; give them the full window.
+  // Every firewall step the engine knows. One list for the window, the command line and the admin hand-over: a step missing in one of them cannot run.
+  internal static readonly string[] KillSwitchActions={"killswitch-on","killswitch-off","killswitch-lock","killswitch-refresh","killswitch-unlock","killswitch-shield","killswitch-vpnshield","killswitch-unshield"};
   public static TimeSpan Deadline(string action)=>action=="enable"||action=="resolve-conflicts"?TimeSpan.FromSeconds(150):action=="diagnose"?TimeSpan.FromSeconds(90):action.StartsWith("killswitch-",StringComparison.Ordinal)?TimeSpan.FromSeconds(60):TimeSpan.FromSeconds(30);
   // The window waits for the elevated child a little longer than the child's own engine deadline, so the child's timeout receipt is read instead of a bare "may still be running".
   public static readonly TimeSpan ElevationGrace=TimeSpan.FromSeconds(15);
@@ -297,6 +299,7 @@ namespace AntigravityGeminiDns {
    host=host??Target;
    if(!AddressPolicy.ProtectedDestination(ip))return AnswerSanity.IsBogus(ip)?AnswerSanity.Code:"DNS_UNEXPECTED_ANSWER";
    var addr=IPAddress.Parse(ip);
+   if(!NetworkLifetime.IsWorker&&!await AnthropicRoute.MayConnectAsync(addr,ct))return "ANTHROPIC_DIRECT_REFUSED";
    if(!NetworkLifetime.IsWorker&&!IPAddress.IsLoopback(addr)) {
     try{return await NetworkLifetime.Run<string>("head",new{Ip=ip,Host=host},6000,ct);}
     catch(NetworkAdmissionTimeoutException) when(!ct.IsCancellationRequested){return "NETWORK_ADMISSION_TIMEOUT";}
@@ -525,7 +528,7 @@ namespace AntigravityGeminiDns {
    return(info,()=>ScriptStore.Verify(staged));
   }
   public static async Task<(int Code,string Output)> Engine(string action,bool trust=false,bool plain=false,string[] servers=null,string template=null,string profileName=null,CancellationToken cancellationToken=default,TimeSpan? deadline=null,bool repair=false,string expectedRevision=null,string[] targetScope=null,long? expectedUntilMs=null,long? notAfterMs=null,string expectedRouteContext=null,string[] expectedRouteDestinations=null,ConflictActionOptions conflictOptions=null) {
-   bool mutating=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield";
+   bool mutating=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||KillSwitchActions.Contains(action);
    if(mutating&&!ReceiptHold.Admitted)return(1,"{\"Code\":\"DURABLE_ADMISSION_FAILED\"}");
    TimeSpan limit=deadline??Deadline(action);
    cancellationToken.ThrowIfCancellationRequested();
@@ -707,7 +710,7 @@ namespace AntigravityGeminiDns {
      int childExit=p.ExitCode;
      // This code is emitted only by this executable before it can launch an engine.
      // The parent has just observed its exact child exit, even if the receipt store was unavailable.
-     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield")){
+     if(childExit==MutationAdmissionRejectedExit&&(action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||KillSwitchActions.Contains(action))){
       PendingElevation.Clear(id);
       return(1,JsonSerializer.Serialize(new{State="Not changed",Code="DURABLE_ADMISSION_FAILED",OperationId=id},JsonOptions));
      }
@@ -840,13 +843,16 @@ namespace AntigravityGeminiDns {
    if(args.Contains("--help")||args.Contains("-h")||args.Contains("/?"))return;
    var knownFlags=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
     "--network","--route-context","--plain","--trust-proxy","--integration","--port53","--doctor","--guard-check","--policy-legacy-preview","--policy-direct-preview",
-    "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch-lock","--killswitch-shield","--killswitch-unshield","--killswitch","--no-killswitch",
+    "--diagnose","--export-report","--enable","--restore","--resolve-conflicts","--rollback-conflicts","--resolve-stale","--resolve-nrpt","--resolve-hosts","--resolve-doh","--resolve-firewall","--alt-hosts","--permanent-cleanup","--status","--killswitch-on","--killswitch-off","--killswitch-lock","--killswitch-refresh","--killswitch-unlock","--killswitch-shield","--killswitch-vpnshield","--killswitch-unshield","--killswitch","--no-killswitch",
     "--autostart-status","--autostart-enable","--autostart-disable",
     "--benchmark","--no-history","--profiles-list","--verify-scripts","--version","--preflight","--codes-list","--repair","--minimized","--claude-cli","--cli","--desktop","--claude-desktop","--gemini-desktop","--gemini","--browser","--no-core"
 #if TESTS
-    ,"--self-test","--conflict-resolution-test","--policy-contract-test","--bench","--states","--ui-surfaces","--ui-stress","--en"
+    ,"--block-test","--route-look","--emergency-script","--self-test","--conflict-resolution-test","--policy-contract-test","--bench","--states","--ui-surfaces","--ui-stress","--en"
 #endif
    };
+#if TESTS
+   if(args.Length==2&&args[0]=="--emergency-script")return;
+#endif
    if(args.Length==4&&args[0]=="--tls-probe")return;
    var knownValuedFlags=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
     "--servers","--template","--profile","--service-dns","--probe-domain","--export-icon","--bootstrap","--policy-dry-run","--prepared-revision","--prepared-until-ms","--not-after-ms","--route-expected","--route-destinations",
@@ -1164,6 +1170,10 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     if(args.Length==2&&args[0]=="--bootstrap"){Console.WriteLine(JsonSerializer.Serialize(Bootstrap.RunAsync(args[1]).GetAwaiter().GetResult(),JsonOptions));return 0;}
     var autostart=RunAutostartCli(args);if(autostart!=null){Console.WriteLine(JsonSerializer.Serialize(autostart.Value.Response,JsonOptions));return autostart.Value.Code;}
 #if TESTS
+    if(args.Length==2&&args[0]=="--emergency-script"){Console.WriteLine(ClaudeFirewall.EmergencyScript(new[]{args[1]}));return 0;}
+    // Where is this PC, as the guard sees it? Asks Windows and Cloudflare, never Anthropic.
+    if(args.Contains("--route-look")){var way=AnthropicRoute.WayOut();Console.WriteLine(AnthropicRoute.LookAsync(CancellationToken.None,true).GetAwaiter().GetResult() with{Ip="(hidden)"});Console.WriteLine("way out "+way.Id+" tunnel="+way.Tunnel+" others="+AnthropicRoute.OtherWaysOut().Length+" firewall="+ClaudeFirewall.Read());return 0;}
+    if(args.Contains("--block-test"))return OfflineTests.RunBlockTests();
     if(args.Contains("--self-test")){Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);Application.EnableVisualStyles();return OfflineTests.Run();}
     if(args.Contains("--conflict-resolution-test"))return OfflineTests.RunConflictResolutionOnly();
     if(args.Length==1&&args[0]=="--ui-stress"){Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);Application.EnableVisualStyles();return UiSurfaceCheck.Stress();}
@@ -1306,12 +1316,12 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
       }
      }
     }
-    string action=args.Contains("--diagnose")||args.Contains("--export-report")?"diagnose":args.Contains("--enable")?"enable":args.Contains("--restore")?"restore":args.Contains("--resolve-conflicts")?"resolve-conflicts":args.Contains("--rollback-conflicts")?"rollback-conflicts":args.Contains("--killswitch-on")?"killswitch-on":args.Contains("--killswitch-off")?"killswitch-off":args.Contains("--killswitch-lock")?"killswitch-lock":args.Contains("--killswitch-shield")?"killswitch-shield":args.Contains("--killswitch-unshield")?"killswitch-unshield":args.Contains("--status")?"status":null;
+    string action=args.Contains("--diagnose")||args.Contains("--export-report")?"diagnose":args.Contains("--enable")?"enable":args.Contains("--restore")?"restore":args.Contains("--resolve-conflicts")?"resolve-conflicts":args.Contains("--rollback-conflicts")?"rollback-conflicts":KillSwitchActions.FirstOrDefault(a=>args.Contains("--"+a)) is string ksAction?ksAction:args.Contains("--status")?"status":null;
     if(action!=null) {
      var netArgs=ParseNetworkArgs(args);
      {int sd=Array.IndexOf(args,"--service-dns");if(sd>=0){string v=sd+1<args.Length?args[sd+1]:"";if(action!="enable"||!ServiceDns.ValidSpec(v))throw new ArgumentException("--service-dns requires enable and a valid value");ServiceDns.Spec=v;}}
      string profName=args.Contains("--profile")&&Array.IndexOf(args,"--profile")+1<args.Length?args[Array.IndexOf(args,"--profile")+1]:null;
-     bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield";
+     bool mutation=action=="enable"||action=="restore"||action=="resolve-conflicts"||action=="rollback-conflicts"||KillSwitchActions.Contains(action);
      var conflictOpts=action=="resolve-conflicts"||action=="rollback-conflicts"?new ConflictActionOptions{
       Stale=args.Contains("--resolve-stale"),Nrpt=args.Contains("--resolve-nrpt"),Hosts=args.Contains("--resolve-hosts"),
       Doh=args.Contains("--resolve-doh"),Firewall=args.Contains("--resolve-firewall"),AltHosts=args.Contains("--alt-hosts"),

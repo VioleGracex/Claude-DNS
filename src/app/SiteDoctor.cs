@@ -83,8 +83,9 @@ namespace AntigravityGeminiDns {
   static async Task<Probe> HttpsProbeAsync(string host, IWebProxy proxy, CancellationToken ct) {
    var sw = Stopwatch.StartNew();
    var pr = new Probe();
+   if (proxy != null && AnthropicRoute.IsAnthropicName(host) && !await ClaudeLocationGuard.ProxyAllowedAsync(proxy, ct)) { pr.Error = "not sent: the proxy is not known to leave from an allowed country"; return pr; }
    try {
-    var handler = new SocketsHttpHandler { UseProxy = proxy != null, Proxy = proxy, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) };
+    var handler = new SocketsHttpHandler { UseProxy = proxy != null, Proxy = proxy, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5), ConnectCallback = AnthropicRoute.Connect() };
     using var h = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(7) };
     h.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AiDns-SiteCheck");
     using var resp = await h.GetAsync("https://" + host + "/", HttpCompletionOption.ResponseHeadersRead, ct);

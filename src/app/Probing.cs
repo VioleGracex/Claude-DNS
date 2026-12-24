@@ -20,6 +20,7 @@ namespace AntigravityGeminiDns {
  public static class Probing {
   public static async Task<TlsInfo> TlsAsync(string ip,int port,string sni,int timeoutMs,CancellationToken ct=default) {
    var addr=IPAddress.Parse(ip);if(port<=0||port>65535)throw new ArgumentOutOfRangeException(nameof(port));if(string.IsNullOrWhiteSpace(sni))throw new ArgumentException("sni");if(timeoutMs<=0)throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+   if(!NetworkLifetime.IsWorker&&!await AnthropicRoute.MayConnectAsync(addr,ct))return new TlsInfo{Error="ANTHROPIC_DIRECT_REFUSED"};
    if(!NetworkLifetime.IsWorker&&!IPAddress.IsLoopback(addr)) {
     int rpcTimeout=NetworkLifetime.HasSession?timeoutMs+750:timeoutMs;
     try{return await NetworkLifetime.Run<TlsInfo>("tls",new{Ip=ip,Port=port,Sni=sni,TimeoutMs=timeoutMs},rpcTimeout,ct);}

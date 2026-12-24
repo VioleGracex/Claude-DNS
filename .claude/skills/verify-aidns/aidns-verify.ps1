@@ -17,7 +17,7 @@
    diag                CLI --doctor -> doctor.json.
    profiles            CLI --profiles-list -> profiles.json.
    shot                Read-only capture of the user's live AI DNS window (PrintWindow) -> window.png.
-   journey <name>      Run a feature journey: bridge-status | claude-guard | location-guard | doctor | profiles.
+   journey <name>      Run a feature journey: bridge-status | claude-guard | location-guard | doctor | profiles | claude-block.
    all                 doctor + every journey.
 
  Options:
@@ -177,15 +177,21 @@ function Journey([string]$j){
    if($set -and $s){
     $bridgeOn=[bool]$s.Active
     if(-not $set.GuardClaude){Note 'journey:claude-guard' $true 'guard is OFF in settings: no blocking expected'}
-    elseif($bridgeOn){Note 'journey:claude-guard' ($fw.LeakShield -gt 0) ("bridge active: expect LeakShield rules (found {0}); KillSwitch rules only after a bad location (found {1})" -f $fw.LeakShield,$fw.KillSwitch)}
-    else{Note 'journey:claude-guard' ($fw.KillSwitch -gt 0) ("bridge NOT active + guard ON: expect KillSwitch rules blocking Claude (found {0})" -f $fw.KillSwitch)}
+    else{
+     # Direct traffic closed (both address families), or closed except through a VPN, or Claude's programs locked.
+     $on=@($fw.Rules | Where-Object {[string]$_.Enabled -eq 'True'} | ForEach-Object {$_.Name})
+     $full=($on -contains 'CLAUDEDNS-LeakShield-DirectIPv4') -and ($on -contains 'CLAUDEDNS-LeakShield-DirectIPv6')
+     $vpn=@($on -like 'CLAUDEDNS-LeakShield-Vpn4-*').Count -gt 0 -and @($on -like 'CLAUDEDNS-LeakShield-Vpn6-*').Count -gt 0
+     $locked=@($on -like 'CLAUDEDNS-KillSwitch-*').Count -gt 0
+     if($bridgeOn){Note 'journey:claude-guard' $full ("bridge active: direct traffic must be closed (closed={0}, Claude locked={1})" -f $full,$locked)}
+     else{Note 'journey:claude-guard' ($full -or $vpn -or $locked) ("bridge off: closed={0}, only through VPN={1}, Claude locked={2}. None of them is right only when this PC's own address is in an allowed country" -f $full,$vpn,$locked)}
+    }
    }
   }
   'location-guard' {
    $set=Do-Settings;$s=Do-Status
    $lines=@(Do-Log 'Location guard|Защита местоположения' 'log-location-guard')
    if(-not $set.GuardLocation){Note 'journey:location-guard' $true 'location guard OFF in settings'}
-   elseif(-not $s.Active){Note 'journey:location-guard' $true 'bridge not active: Anthropic is never probed, no verdict expected'}
    else{
     $last=$lines | Select-Object -Last 1
     Note 'journey:location-guard' ([bool]$last) ("latest verdict line: {0}" -f $(if($last){$last}else{'none today — the running instance has not logged a verdict'}))
@@ -203,7 +209,13 @@ function Journey([string]$j){
    $p=$null;try{$p=$r.Out|ConvertFrom-Json}catch{}
    Note 'journey:profiles' ($p -ne $null -and @($p.Profiles).Count -gt 0) ("{0} profiles, {1} targets, catalog v{2} -> {3}" -f @($p.Profiles).Count,@($p.Targets).Count,$p.Version,$f)
   }
-  default {throw "Unknown journey '$j' (bridge-status | claude-guard | location-guard | doctor | profiles)"}
+  'claude-block' {
+   # Offline: nothing is sent to Anthropic, no rule on this PC changes.
+   $o=& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo 'src\tests\Test-ClaudeBlock.ps1') -OutputDirectory $Out;$code=$LASTEXITCODE
+   $f=Save 'claude-block.txt' ($o -join "`r`n");$o | ForEach-Object {Write-Host "  $_"}
+   Note 'journey:claude-block' ($code -eq 0 -and ($o -contains 'CLAUDE_BLOCK_GATE PASS')) ("exit={0} -> {1}, block-engine.txt, block-matrix.txt" -f $code,$f)
+  }
+  default {throw "Unknown journey '$j' (bridge-status | claude-guard | location-guard | doctor | profiles | claude-block)"}
  }
 }
 
@@ -218,7 +230,7 @@ try{
   'profiles' {Journey 'profiles'}
   'shot'     {[void](Do-Shot)}
   'journey'  {Journey $Name}
-  'all'      {Do-Doctor;foreach($j in 'bridge-status','claude-guard','location-guard','doctor','profiles'){Journey $j};[void](Do-Shot)}
+  'all'      {Do-Doctor;foreach($j in 'claude-block','bridge-status','claude-guard','location-guard','doctor','profiles'){Journey $j};[void](Do-Shot)}
   default    {throw "Unknown command '$Command'"}
  }
 }finally{

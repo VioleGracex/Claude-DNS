@@ -24,6 +24,9 @@ try{
  $env:DOTNET_NOLOGO='1'
  New-Item -ItemType Directory -Force -Path $BuildRoot | Out-Null
  $bin=Join-Path $BuildRoot 'bin';$obj=Join-Path $BuildRoot 'obj'
+ # v2.3.3 shipped with every block on Claude broken. No switch turns this off: a build that cannot block Claude is not published.
+ & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\tests\Test-ClaudeBlock.ps1') -Dotnet $Dotnet -BuildRoot (Join-Path $BuildRoot 'block')
+ if($LASTEXITCODE -ne 0){throw 'Not published: the tests that Claude is blocked failed (see FAIL lines above)'}
  $restoreArgs=@();if($RestoreSource){$restoreArgs+=('-p:RestoreSources='+[IO.Path]::GetFullPath($RestoreSource))}
  & $Dotnet publish (Join-Path $PSScriptRoot 'ClaudeDns.csproj') -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishReadyToRun=false -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Deterministic=true "-p:PathMap=$PSScriptRoot=/_/src/app" -o $OutputDirectory "-p:BaseOutputPath=$bin/" "-p:BaseIntermediateOutputPath=$obj/" @restoreArgs --nologo
  if($LASTEXITCODE -ne 0){throw 'Publish failed'}

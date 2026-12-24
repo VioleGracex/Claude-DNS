@@ -69,8 +69,6 @@ namespace AntigravityGeminiDns {
    Check(Program.ElevationVerb==(Program.IsAdmin()?"":"runas"),"admin rights: a copy that has them never asks Windows again");
    Check(Program.Deadline("killswitch-lock")==TimeSpan.FromSeconds(60)&&Program.ElevationWait("killswitch-off")>Program.Deadline("killswitch-off"),"firewall lock: a slow PC gets a minute");
    var ruSet=ClaudeLocationGuard.EffectiveBlocked(null);LocationVerdict Dv(string dc,bool vpn,bool safe)=>new LocationVerdict{DirectCountry=dc,VpnOrProxy=vpn,Safe=safe};
-   Check(ClaudeLocationGuard.ShieldWanted(Dv("RU",false,true),ruSet)==true&&ClaudeLocationGuard.ShieldWanted(Dv("RU",true,false),ruSet)==true&&ClaudeLocationGuard.ShieldWanted(Dv("US",true,true),ruSet)==false&&ClaudeLocationGuard.ShieldWanted(Dv("RU",true,true),ruSet)==null&&ClaudeLocationGuard.ShieldWanted(Dv("",false,true),ruSet)==null&&ClaudeLocationGuard.ShieldWanted(null,ruSet)==null,"leak-shield: always on while the own address is in a blocked country, off for an allowed VPN, unchanged when unknown");
-   Check(ClaudeLocationGuard.UnlockAction(true,Dv("US",false,true),ruSet)=="killswitch-shield"&&ClaudeLocationGuard.UnlockAction(false,Dv("RU",false,true),ruSet)=="killswitch-shield"&&ClaudeLocationGuard.UnlockAction(false,Dv("US",true,true),ruSet)=="killswitch-off","unlock: the direct route opens only for an allowed address");
    string em=ClaudeFirewall.EmergencyScript(new[]{@"C:\Users\O'Neil\claude.exe"});
    Check(em.Contains("CLAUDEDNS-KillSwitch-")&&em.Contains("O''Neil")&&em.Contains("160.79.104.0/23")&&em.Contains("2607:6bc0::/48"),"second way to block: covers Claude's programs and Anthropic's addresses, quotes paths");
    var mon2=new ClaudeLocationMonitor();

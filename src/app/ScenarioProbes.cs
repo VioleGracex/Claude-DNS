@@ -149,6 +149,7 @@ namespace AntigravityGeminiDns {
    CertificateChainPolicy=new X509ChainPolicy{DisableCertificateDownloads=true,RevocationMode=X509RevocationMode.NoCheck}};
   static async Task<Socket> Connect(IPAddress ip,int port,CancellationToken token) {
    if(port!=443||!ScenarioDestination.Public(ip))throw new FormatException("SSRF_DESTINATION_BLOCKED");
+   if(!await AnthropicRoute.MayConnectAsync(ip,token))throw new FormatException("ANTHROPIC_DIRECT_REFUSED");
    var s=new Socket(ip.AddressFamily,SocketType.Stream,ProtocolType.Tcp);
    try {await s.ConnectAsync(ip,port,token);if(!Equals(((IPEndPoint)s.RemoteEndPoint).Address,ip))throw new FormatException("CONNECTED_ADDRESS_CHANGED");return s;}catch{s.Dispose();throw;}
   }

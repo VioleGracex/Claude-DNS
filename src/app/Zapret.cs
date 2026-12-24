@@ -832,7 +832,7 @@ namespace AntigravityGeminiDns {
 
   static async Task<bool> ProbeOne(string url, SslProtocols proto) {
    try {
-    var h = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3), PooledConnectionLifetime = TimeSpan.Zero };
+    var h = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3), PooledConnectionLifetime = TimeSpan.Zero, ConnectCallback = AnthropicRoute.Connect() };
     if (proto != SslProtocols.None) h.SslOptions.EnabledSslProtocols = proto;
     using var c = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(6) };
     using var req = new HttpRequestMessage(HttpMethod.Head, url) { Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact };

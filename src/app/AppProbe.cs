@@ -66,8 +66,11 @@ namespace AntigravityGeminiDns {
 
   // Anthropic's dedicated BYOIP/CDN ranges: if a Claude domain resolves here, the DNS is NOT proxying it.
   // Never connect directly so we don't leak the real IP or trigger region_unavailable.
+  internal static IPAddress StandInForTests=null;   // tests treat a local address as "Anthropic", so no test ever addresses the real one
+  static readonly IPAddress DownloadsV6 = IPAddress.Parse("2600:1901:0:b25e::");   // downloads.claude.ai
   public static bool IsDirectAnthropicIp(IPAddress ip) {
    if (ip == null) return false;
+   if (StandInForTests != null && ip.Equals(StandInForTests)) return true;
    if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
    var b = ip.GetAddressBytes();
    if (ip.AddressFamily == AddressFamily.InterNetwork && b.Length == 4) {
@@ -78,6 +81,7 @@ namespace AntigravityGeminiDns {
    }
    if (ip.AddressFamily == AddressFamily.InterNetworkV6 && b.Length == 16) {
     if (b[0] == 0x26 && b[1] == 0x07 && b[2] == 0x6b && b[3] == 0xc0 && b[4] == 0x00 && b[5] == 0x00) return true; // 2607:6bc0::/48
+    if (ip.Equals(DownloadsV6)) return true;
    }
    return false;
   }

@@ -35,6 +35,12 @@ namespace AntigravityGeminiDns {
    return "bridge not active and the connection is not verified";
   }
 
+  // The same tested decision as the window.
+  internal static GuardStep Plan(bool bridgeActive,LocationVerdict v,System.Collections.Generic.ISet<string> blocked,bool locked,ShieldMode? shield){
+   var want=GuardPlan.Want(v?.Route,blocked);
+   return GuardPlan.Next(new GuardFacts(true,bridgeActive,Decide(true,bridgeActive,v)==null,v?.Safe==false,locked,shield??(bridgeActive?ShieldMode.Full:want??ShieldMode.Off),want,v?.Exposed==true));
+  }
+
   public static int Run(){
    if(!Program.IsAdmin()){Console.WriteLine("GUARD_NEEDS_ELEVATED_TASK");return 2;}
    FileLog.Enabled=true;   // what the closed-app guard did belongs in the same log
@@ -46,32 +52,32 @@ namespace AntigravityGeminiDns {
    var status=Program.Engine("status",cancellationToken:cts.Token).GetAwaiter().GetResult();
    var st=ParseStatus(status.Output);
    if(st==null){FileLog.Write("GUARD","WARN","Background guard: status unreadable; nothing changed");Console.WriteLine("GUARD_STATUS_UNKNOWN");return 1;}
-   LocationVerdict verdict=null;
-   if(settings.GuardLocation){
-    try{
-     var env=EnvironmentInspector.Inspect(true,false,null);
-     verdict=ClaudeLocationGuard.CheckAsync(settings.BlockedCountries,env.VpnOrProxyActive,env.VpnSource,cts.Token).GetAwaiter().GetResult();
-    }catch{verdict=null;}   // a check that cannot run is not evidence (same rule as the window)
+   LocationVerdict Look(){
+    if(!settings.GuardLocation)return null;
+    try{var env=EnvironmentInspector.Inspect(true,false,null);return ClaudeLocationGuard.CheckAsync(settings.BlockedCountries,env.VpnOrProxyActive,env.VpnSource,cts.Token).GetAwaiter().GetResult();}
+    catch{return null;}   // a check that cannot run is not evidence (same rule as the window)
    }
-   string reason=Decide(true,st.Value.Active,verdict);
-   var blocked=ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries);bool? shield=ClaudeLocationGuard.ShieldWanted(verdict,blocked);var fw=ClaudeFirewall.Read();
-   // The rule for direct traffic would also stop a VPN from an allowed country: take it away, the next run can then verify the path.
-   if(!st.Value.Active&&shield==false&&fw?.Shield>0)Program.RunAdmittedAdminMutationAsync("killswitch-unshield",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
+   (int Code,string Output) Do(string a)=>Program.RunAdmittedAdminMutationAsync(a,false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
+   LocationVerdict verdict=Look();var blocked=ClaudeLocationGuard.EffectiveBlocked(settings.BlockedCountries);
+   bool active=st.Value.Active,locked=ClaudeFirewall.Read()?.Lock>0||st.Value.Locked;
+   string reason=Decide(true,active,verdict);var step=Plan(active,verdict,blocked,locked,ClaudeFirewall.Read()?.Mode);
+   // First how open the direct road may be, then look again (a rule that was too strict also stopped the check), then the lock.
+   if(step is GuardStep.ShieldFull or GuardStep.ShieldVpn or GuardStep.ShieldOff){
+    var sh=Do(GuardPlan.Action(step));if(sh.Code!=0)FileLog.Write("GUARD","ERROR",GuardPlan.Action(step)+" failed (exit "+sh.Code+"): "+sh.Output);
+    verdict=Look();reason=Decide(true,active,verdict);var fw=ClaudeFirewall.Read();step=Plan(active,verdict,blocked,locked,fw?.Mode);
+    if(step is GuardStep.ShieldFull or GuardStep.ShieldVpn or GuardStep.ShieldOff){reason??="the rule for direct traffic could not be set";if(!locked)step=GuardStep.Lock;}
+   }
+   if(step==GuardStep.Lock)reason??="a Claude address points straight at Anthropic";
    if(reason==null){
-    if(!st.Value.Locked&&shield==true&&fw?.Shield==0)Program.RunAdmittedAdminMutationAsync("killswitch-shield",false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
-    // Path good (bridge, or verified without it): remove the lock. With the bridge the leak-shield stays; without it both go.
-    if(st.Value.Locked){
-     var un=Program.RunAdmittedAdminMutationAsync(ClaudeLocationGuard.UnlockAction(st.Value.Active,verdict,blocked),false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
-     if(un.Code==0){try{File.Delete(MarkerPath);}catch{}FileLog.Write("GUARD","OK","Background guard: connection verified, Claude's firewall lock removed");}
-    }
+    if(step==GuardStep.Unlock&&Do("killswitch-unlock").Code==0){try{File.Delete(MarkerPath);}catch{}FileLog.Write("GUARD","OK","Background guard: connection verified, Claude's firewall lock removed");}
     Console.WriteLine("GUARD_SAFE");return 0;
    }
    // Already locked: only cover Claude executables installed since (new claude-code version), no other change.
-   string action=st.Value.Locked?"killswitch-refresh":"killswitch-lock";
-   var res=Program.RunAdmittedAdminMutationAsync(action,false,false,null,null,null,cts.Token).GetAwaiter().GetResult();
-   if(action=="killswitch-lock"&&!(ClaudeFirewall.Read()?.Lock>0)&&ClaudeFirewall.EmergencyLock()){FileLog.Write("GUARD","WARN","killswitch-lock failed (exit "+res.Code+"), blocked with plain firewall commands instead: "+res.Output);res=(0,"");}
+   string action=locked?"killswitch-refresh":"killswitch-lock";
+   var res=Do(action);
+   if(action=="killswitch-lock"&&(res.Code!=0||!(ClaudeFirewall.Read()?.Lock>0))&&ClaudeFirewall.EmergencyLock()){FileLog.Write("GUARD","WARN","killswitch-lock failed (exit "+res.Code+"), blocked with plain firewall commands instead: "+res.Output);res=(0,"");}
    if(res.Code==0&&action=="killswitch-lock"){
-    if(st.Value.Active){try{File.WriteAllText(MarkerPath,DateTime.UtcNow.ToString("o"));}catch{}}
+    if(active){try{File.WriteAllText(MarkerPath,DateTime.UtcNow.ToString("o"));}catch{}}
     FileLog.Write("GUARD","OK","Background guard (AI DNS closed): Claude's connections blocked in Windows Firewall ("+reason+")");
    }else if(res.Code!=0)FileLog.Write("GUARD","ERROR",action+" failed (exit "+res.Code+"): "+res.Output);
    Console.WriteLine(res.Code==0?"GUARD_LOCKED":"GUARD_LOCK_FAILED");

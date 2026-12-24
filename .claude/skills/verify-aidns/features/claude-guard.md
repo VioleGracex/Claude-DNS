@@ -4,8 +4,8 @@ When the guard is on, Claude Desktop/CLI must never reach Anthropic from an unsa
 
 ## Sub-features
 
-- `guard-killswitch`: bridge not active + guard on means `CLAUDEDNS-KillSwitch-<hash>` block rules, one per Claude exe (all `claude-code` versions included).
-- `guard-leakshield`: bridge active means `CLAUDEDNS-LeakShield-*` rules (direct Anthropic IPv4/IPv6 + per-exe QUIC UDP/443), no kill-switch.
+- `guard-killswitch`: bad or unverified location means `CLAUDEDNS-KillSwitch-<hash>` block rules, one per Claude exe (all `claude-code` versions included).
+- `guard-leakshield`: with the bridge, or whenever this PC's own country is blocked or unknown, `CLAUDEDNS-LeakShield-DirectIPv4/6` close direct traffic (plus per-exe QUIC UDP/443). With a VPN from an allowed country, `LeakShield-Vpn4/6-*` close it on every other adapter.
 - `guard-truth`: the UI shows the real firewall state, never just the setting.
 - `guard-no-close`: Claude is not closed; open IPv4 connections are reset by the engine.
 
@@ -21,12 +21,12 @@ Preconditions:
 
 - `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 doctor` passes, including `status-matches-firewall`.
 
-- **Evaluate.** Run `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey claude-guard`. With the bridge active, expect LeakShield rules > 0. With the bridge off and `GuardClaude=true`, expect KillSwitch rules > 0. Evidence: `firewall.txt`, `status.json`, `settings-guard.json`, `log-claude-guard.txt`.
+- **Evaluate.** Run `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey claude-guard`. With the bridge active, both `DirectIPv4` and `DirectIPv6` must be on. With the bridge off, one of: direct traffic closed, closed except through the VPN, Claude locked; none only when this PC's own address is in an allowed country. Evidence: `firewall.txt`, `status.json`, `settings-guard.json`, `log-claude-guard.txt`.
 - **UI truth.** `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 shot` with the Settings view open (ask the user to open it). `#guardFwState` must read "Firewall: Claude blocked ✓" iff KillSwitch rules exist; it must read "open (bridge + location verified ✓)" when the bridge is active.
 - **Claude stays open.** Note Claude PIDs before (`Get-Process claude`) and after a guard event; the same PIDs must survive.
 
 ## Gotchas
 
 - Lock and unlock require UAC. A declined prompt shows "Firewall rule MISSING"; that is a correct UI, not a pass of the block.
-- The engine's `killswitch-on` with an active bridge installs only LeakShield and removes KillSwitch rules; `killswitch-lock` forces KillSwitch.
+- `killswitch-lock` = lock + shield; `killswitch-unlock` removes only the lock; `killswitch-shield`/`-vpnshield`/`-unshield` set only the shield and never touch the lock (since v2.3.5; in v2.3.4 `shield` also unlocked).
 - A Claude exe installed after the lock is uncovered until AI DNS re-locks (it checks every 2 min while running).

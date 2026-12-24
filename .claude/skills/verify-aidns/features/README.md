@@ -7,6 +7,7 @@ The maintained source for verifying AI DNS's user-facing behavior on a real Wind
 - Run from the repo root `E:\Claude-DNS`.
 - A CLI exe exists: newest `src\.work\build\AiDns-v*.exe` (build with `src\app\Build.ps1`, see ../SKILL.md), or the user's running exe.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 doctor` exits 0 and lists every running `AiDns*` PID as protected.
+- Never contact Anthropic to test the guard; use `claude-block`.
 - Never run an `AiDns*.exe` without arguments (that closes the user's instance).
 
 ## Driving conventions
@@ -26,10 +27,11 @@ The maintained source for verifying AI DNS's user-facing behavior on a real Wind
 
 | ID | File | Journey |
 |---|---|---|
+| claude-block | [claude-block.md](claude-block.md) | `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey claude-block` |
 | bridge-status | [bridge-status.md](bridge-status.md) | `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey bridge-status` |
 | claude-guard | [claude-guard.md](claude-guard.md) | `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey claude-guard` |
 | location-guard | [location-guard.md](location-guard.md) | `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey location-guard` |
 | doctor | [doctor.md](doctor.md) | `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey doctor` |
 | profiles | [profiles.md](profiles.md) | `powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\verify-aidns\aidns-verify.ps1 journey profiles` |
 
-Not yet mapped: Telegram proxy (`tg` view), adapter DNS (`adns`), direct apps (`direct`), patcher, zapret, benchmark. Add files here when you verify them.
+Not yet mapped: Flush DNS (`net:flush`), Reopen as admin (`.reopen-admin`), Telegram proxy (`tg` view), adapter DNS (`adns`), direct apps (`direct`), patcher, zapret, benchmark. Add files here when you verify them.

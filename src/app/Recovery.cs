@@ -205,7 +205,7 @@ namespace AntigravityGeminiDns {
    using var fs=new FileStream(MarkerPath(id),FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read,4096,FileOptions.WriteThrough);
    DurableOperationIO.WriteChecked(fs,text,()=>fs.Flush(true));
   }
-  static bool ValidAction(string action)=>action=="enable"||action=="restore"||action=="integration"||action=="resolve-conflicts"||action=="rollback-conflicts"||action=="killswitch-on"||action=="killswitch-off"||action=="killswitch-lock"||action=="killswitch-refresh"||action=="killswitch-shield"||action=="killswitch-unshield";
+  static bool ValidAction(string action)=>action=="enable"||action=="restore"||action=="integration"||action=="resolve-conflicts"||action=="rollback-conflicts"||Array.IndexOf(Program.KillSwitchActions,action)>=0;
   internal static void EnsureMarked(string id,string action,DateTimeOffset notAfter) {
    string path=MarkerPath(id);
    if(!File.Exists(path)){Mark(id,action,notAfter);return;}
