@@ -212,6 +212,15 @@ namespace AntigravityGeminiDns {
      Check(!AutostartHelper.RepointIfMissing(self)&&AutostartHelper.IsEnabled(self),"autostart: an entry that already names this exe is not touched");
      AutostartHelper.SetEnabled(false);
      // turning it on: the running exe, and the other copy is remembered only if it still exists
+     // "Start with Windows" showed off although the admin logon task starts AI DNS
+     var On=ElevatedStartupState.On;var Off=ElevatedStartupState.Off;var Stale=ElevatedStartupState.Stale;var Unknown=ElevatedStartupState.Unknown;
+     Check(AutostartHelper.StartsWithWindows(On,false,false)&&AutostartHelper.StartsWithWindows(Stale,false,false)&&AutostartHelper.StartsWithWindows(Off,true,true)&&!AutostartHelper.StartsWithWindows(Off,true,false),"autostart switch: on for the admin task or the plain entry, off for neither");
+     Check(AutostartHelper.StartsWithWindows(null,true,false)&&AutostartHelper.StartsWithWindows(Unknown,true,false)&&!AutostartHelper.StartsWithWindows(null,false,false),"autostart switch: opens as it was last seen while Windows has not answered");
+     AutostartHelper.SetEnabled(true,ours1);AutostartHelper.Settle(Unknown,self);
+     Check(AutostartHelper.SamePath(AutostartHelper.CurrentTarget(),ours1),"autostart: an unanswered look changes nothing");
+     AutostartHelper.Settle(Off,self);Check(AutostartHelper.IsEnabled(self),"autostart: the entry follows the version in use");
+     AutostartHelper.Settle(On,self);Check(AutostartHelper.CurrentTarget()==null,"autostart: with the admin task no second copy is started");
+     AutostartHelper.Settle(Off,self);Check(AutostartHelper.CurrentTarget()==null,"autostart: switched off stays off");
      AutostartHelper.SetEnabled(true,ours1);
      bool ok1=AutostartHelper.EnableForCurrent(self,out string prev1);
      Check(ok1&&prev1==ours1&&AutostartHelper.IsEnabled(self),"autostart: turning it on moves the entry to the running exe and names the other copy it had");
@@ -241,7 +250,7 @@ namespace AntigravityGeminiDns {
     string root=Path.Combine(dir,"elevated");
     var prep=ScriptStore.Prepare(true,root,src);
     Check(File.Exists(prep.ExePath)&&prep.ExeSha256==ScriptStore.Sha256File(src)&&ScriptStore.Sha256File(prep.ExePath)==prep.ExeSha256&&ScriptStore.ScriptNames.All(n=>File.Exists(prep.Script(n))),"elevated staging: scripts and a hash-verified exe copy are placed together");
-    File.AppendAllText(prep.ExePath,"x");bool caught=false;try{ScriptStore.Verify(prep);}catch(IOException e){caught=e.Message.Contains("AntigravityGeminiDns.exe");}
+    File.AppendAllText(prep.ExePath,"x");bool caught=false;try{ScriptStore.Verify(prep);}catch(IOException e){caught=e.Message.Contains(Path.GetFileName(prep.ExePath));}
     Check(caught,"elevated staging: a modified exe copy is detected before launch");
     var again=ScriptStore.Prepare(true,root,src);ScriptStore.Verify(again);
     Check(ScriptStore.Sha256File(again.ExePath)==again.ExeSha256,"elevated staging: re-staging replaces a modified exe copy");

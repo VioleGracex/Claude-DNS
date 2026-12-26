@@ -11,7 +11,7 @@
   <AssemblyName>AntigravityGeminiDns</AssemblyName>
   <RootNamespace>AntigravityGeminiDns</RootNamespace>
   <Version>1.2.0</Version>
-  <Product>Antigravity-Gemini DNS</Product>
+  <Product>AI DNS</Product>
   <AssemblyTitle>Antigravity-Gemini DNS</AssemblyTitle>
   <Description>DNS bridge for Antigravity, Gemini and Google services on Windows (test build)</Description>
   <Copyright>MIT License</Copyright>

@@ -29,6 +29,7 @@ namespace AntigravityGeminiDns {
    Browser=Browsers.FirstOrDefault()??"";
   }
   public bool TrayHintShown;
+  public bool StartupTaskSeen=false;          // the admin logon task existed at the last look: the switches open right, before Windows has answered
   public string AutostartPath="";              // the exe the user chose for autostart («Файл автозапуска»); empty = this running copy
   public string PreviousCopy="";               // the exe the autostart entry named before it was moved here; offered for deletion, never deleted on its own
   public string Profile=ProfileCatalog.BuiltIn.Default;

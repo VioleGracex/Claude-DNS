@@ -12,6 +12,8 @@ namespace AntigravityGeminiDns {
  // and never a real Anthropic address. The simulated PC uses the program's own check (CheckCore), monitor and decision (GuardPlan).
  public static partial class OfflineTests {
   // Only the block tests, for Build.ps1: a failure here must stop a build.
+  // The full self-test stops at its first failure; this group (autostart, moving copies) can be run alone.
+  internal static int RunInstallOnly(){try{RunInstallTests();Console.WriteLine("INSTALL_TESTS_PASS");return 0;}catch(Exception e){Console.WriteLine(e.Message);Console.WriteLine("INSTALL_TESTS_FAILED");return 1;}}
   internal static int RunBlockTests(){
    try{RunLocationGuardTests();RunBlockMatrixTests();Console.WriteLine("BLOCK_TESTS_PASS "+passed);return 0;}
    catch(Exception e){Console.WriteLine(e.Message);Console.WriteLine("BLOCK_TESTS_FAILED");return 1;}

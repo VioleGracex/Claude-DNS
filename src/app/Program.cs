@@ -80,6 +80,18 @@ namespace AntigravityGeminiDns {
     return SamePath(ExtractPath(val),target);   // the same comparison as everywhere else: normalised, case and quotes ignored
    }catch{return false;}
   }
+  // Does AI DNS start with Windows? Either way counts: the plain Run entry, or the admin logon task (which replaces that entry).
+  // An older copy's admin task (Stale) starts too. Not answered yet or failed: what the last look found.
+  internal static bool StartsWithWindows(ElevatedStartupState? task,bool taskSeenBefore,bool plainEntry)=>
+   plainEntry||HasTask(task,taskSeenBefore);
+  internal static bool HasTask(ElevatedStartupState? task,bool seenBefore)=>
+   task is null or ElevatedStartupState.Unknown?seenBefore:task is ElevatedStartupState.On or ElevatedStartupState.Stale;
+  internal static bool PlainEntryWorks(){string t=CurrentTarget();return t!=null&&File.Exists(t);}
+  // At start: with the admin task the plain entry would start a second copy, so it goes; without it the entry follows the copy in use.
+  internal static void Settle(ElevatedStartupState task,string currentExe){
+   if(task is ElevatedStartupState.On or ElevatedStartupState.Stale){if(CurrentTarget()!=null)SetEnabled(false);}
+   else if(task==ElevatedStartupState.Off&&!RepointIfMissing(currentExe))RebindOwnCopy(currentExe);
+  }
   public static bool SetEnabled(bool enable,string targetPath=null) {
    try {
     using var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RegistryKeyName);
@@ -847,7 +859,7 @@ namespace AntigravityGeminiDns {
     "--autostart-status","--autostart-enable","--autostart-disable",
     "--benchmark","--no-history","--profiles-list","--verify-scripts","--version","--preflight","--codes-list","--repair","--minimized","--claude-cli","--cli","--desktop","--claude-desktop","--gemini-desktop","--gemini","--browser","--no-core"
 #if TESTS
-    ,"--block-test","--route-look","--emergency-script","--self-test","--conflict-resolution-test","--policy-contract-test","--bench","--states","--ui-surfaces","--ui-stress","--en"
+    ,"--block-test","--install-test","--route-look","--emergency-script","--self-test","--conflict-resolution-test","--policy-contract-test","--bench","--states","--ui-surfaces","--ui-stress","--en"
 #endif
    };
 #if TESTS
@@ -1173,6 +1185,7 @@ if(args.Length==1&&args[0]=="--policy-contract-test")return OfflineTests.RunPoli
     if(args.Length==2&&args[0]=="--emergency-script"){Console.WriteLine(ClaudeFirewall.EmergencyScript(new[]{args[1]}));return 0;}
     // Where is this PC, as the guard sees it? Asks Windows and Cloudflare, never Anthropic.
     if(args.Contains("--route-look")){var way=AnthropicRoute.WayOut();Console.WriteLine(AnthropicRoute.LookAsync(CancellationToken.None,true).GetAwaiter().GetResult() with{Ip="(hidden)"});Console.WriteLine("way out "+way.Id+" tunnel="+way.Tunnel+" others="+AnthropicRoute.OtherWaysOut().Length+" firewall="+ClaudeFirewall.Read());return 0;}
+    if(args.Contains("--install-test"))return OfflineTests.RunInstallOnly();
     if(args.Contains("--block-test"))return OfflineTests.RunBlockTests();
     if(args.Contains("--self-test")){Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);Application.EnableVisualStyles();return OfflineTests.Run();}
     if(args.Contains("--conflict-resolution-test"))return OfflineTests.RunConflictResolutionOnly();

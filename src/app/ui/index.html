@@ -1878,6 +1878,7 @@
               <div>
                 <div style="font-size:13px;font-weight:600">Start with Windows</div>
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Launch AI DNS automatically when you sign in.</div>
+                <div id="autostartNote" style="display:none;font-size:11.5px;color:var(--text-muted);margin-top:2px">Starts through "Start with admin rights" below; turning this off turns that off too.</div>
               </div>
               <button id="tgAutostart" class="toggle-track off" onclick="toggleSetting('autostart')"><span class="toggle-thumb"></span></button>
             </div>
@@ -2329,6 +2330,8 @@
     $('settingsProxyBtn').textContent = state.env.proxyBypassedForAi ? 'Restore Proxy' : 'Bypass Proxy for AI';
     $('tgCloseTray').classList.toggle('off', !state.settings.closeToTray);
     $('tgAutostart').classList.toggle('off', !state.settings.autostart);
+    $('tgAutostart').disabled = !!(state.elevated && state.elevated.busy);
+    $('autostartNote').style.display = state.elevated && (state.elevated.state === 'On' || state.elevated.state === 'Stale') ? '' : 'none';
     {
       const el = state.elevated || {}, tg = $('tgElevated'), es = $('elevatedState');
       if (tg) { tg.classList.toggle('off', el.state !== 'On'); tg.disabled = !!el.busy; }
@@ -3612,7 +3615,7 @@
     'Adds a DPI bypass for every other TLS connection on any port, so blocked VPN configs and Tor bridges can connect again.': 'Добавляет обход DPI для всех прочих TLS-соединений на любом порту, чтобы заблокированные VPN-конфиги и мосты Tor снова подключались.',
     'Off. Turn on if VPN subscriptions or Tor bridges stop connecting: try #1 first, ping your configs, then the next number.': 'Выкл. Включите, если VPN-подписки или мосты Tor перестали подключаться: начните с №1, пропингуйте конфиги, затем следующий номер.',
     'Popular blocked sites': 'Популярные заблокированные сайты', 'Social networks, itch.io, music, news and tools that are blocked in Russia. Discord and YouTube are always included.': 'Соцсети, itch.io, музыка, новости и сервисы, заблокированные в России. Discord и YouTube включены всегда.', 'Show the list': 'Показать список', 'Your own sites': 'Ваши сайты', 'Save and check': 'Сохранить и проверить', 'Not in zapret yet — press Save and check': 'Ещё не в zapret — нажмите «Сохранить и проверить»', 'Waiting for the admin prompt…': 'Жду подтверждения администратора…',
-    'Start with Windows': 'Запуск вместе с Windows', 'The service starts at boot, before you sign in.': 'Служба запускается при загрузке, до входа в систему.',
+    'Start with Windows': 'Запуск вместе с Windows', 'Starts through "Start with admin rights" below; turning this off turns that off too.': 'Запускается через «Запуск с правами администратора» ниже; если выключить здесь, выключится и он.', 'The service starts at boot, before you sign in.': 'Служба запускается при загрузке, до входа в систему.',
     '(one admin prompt, ~3 min).': '(один запрос администратора, ~3 мин).', 'on the best one — or': 'у лучшей — или', 'picks it for you.': 'выберет её сам.',
     'Restart Discord so it reconnects through zapret.': 'Перезапустите Discord, чтобы он переподключился через zapret.',
     'Restart Discord after switching so it reconnects through the new strategy.': 'После переключения перезапустите Discord, чтобы он переподключился через новую стратегию.',

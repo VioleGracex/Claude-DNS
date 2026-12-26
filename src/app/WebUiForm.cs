@@ -527,10 +527,11 @@ namespace AntigravityGeminiDns {
     // the Telegram proxy does not depend on bridge/patcher state, so it starts before the (slow) first refresh
     try { InitTgProxy(); } catch (Exception ex) { PushLog("WARN", "TG Proxy init: " + ex.Message); }
    try { await Task.Run(RefreshZapretNow); PushLog("INFO", $"zapret {Zapret.Version} bundled ({Zapret.StrategyNames().Count} strategies) · service {zapretStatus.State}" + (string.IsNullOrEmpty(zapretStatus.Foreign) ? "" : $" · another zapret is running: {zapretStatus.Foreign}")); } catch { }
+    var startupLook = RefreshElevatedAsync();
     await RefreshAllBackendStateAsync();
     StartLiveTimer();
     StartGuardTimer();
-    _ = KeepAdminRightsAsync();
+    _ = KeepAdminRightsAsync(startupLook);
     if (Program.IsAdmin()) _ = Task.Run(() => { string z = Zapret.RefreshClaudeExclusions(); if (z.Length > 0) BeginInvoke(() => PushLog("OK", z)); });
    } catch (Exception ex) {
     UiDiag.Paint("WebUiForm.Init", ex);
@@ -881,7 +882,7 @@ namespace AntigravityGeminiDns {
     activeProxyIp,
     guardActive = killSwitchActive,              // the real Windows Firewall state, never the setting
     guardEnabled = settings.GuardClaude,
-    elevated = new { state = (elevatedInfo?.State ?? ElevatedStartupState.Unknown).ToString(), busy = elevatedBusy, admin = Program.IsAdmin() },
+    elevated = new { state = (elevatedInfo?.State ?? (settings.StartupTaskSeen ? ElevatedStartupState.On : ElevatedStartupState.Unknown)).ToString(), busy = elevatedBusy, admin = Program.IsAdmin() },
     guardPending = guardPending ?? (guardLocking ? "lock" : null),
     guardIncident = locationMon.RecentIncident is GuardIncident gi ? new { time = gi.Local.ToString("HH:mm"), reason = gi.Reason, @protected = gi.Protected } : null,
     guardLocation = settings.GuardLocation,
@@ -908,7 +909,7 @@ namespace AntigravityGeminiDns {
      closeToTray = settings.CloseToTray,
      startHidden = settings.StartHidden,
      autoFailover = settings.AutoFailover,
-     autostart = AutostartHelper.IsEnabled(),
+     autostart = AutostartHelper.StartsWithWindows(elevatedInfo?.State, settings.StartupTaskSeen, AutostartHelper.PlainEntryWorks()),
      language = settings.Language
     },
     apps = BuildAppCards(),
@@ -1793,7 +1794,7 @@ namespace AntigravityGeminiDns {
       if (key == "closeToTray") settings.CloseToTray = val;
       else if (key == "startHidden") settings.StartHidden = val;
       else if (key == "autoFailover") settings.AutoFailover = val;
-      else if (key == "autostart") AutostartHelper.SetEnabled(val);
+      else if (key == "autostart") { await SwitchAutostartAsync(val); break; }
       settings.Save();
       PushState("Saved settings");
       break;
@@ -2484,27 +2485,44 @@ namespace AntigravityGeminiDns {
   readonly LiveElevatedStartupBackend elevatedBackend = new LiveElevatedStartupBackend();
   async Task RefreshElevatedAsync() {
    try { elevatedInfo = await elevatedBackend.QueryAsync(lifeCts.Token); } catch { elevatedInfo = new ElevatedStartupInfo(ElevatedStartupState.Unknown, null, "QUERY_FAILED"); }
+   bool seen = AutostartHelper.HasTask(elevatedInfo.State, settings.StartupTaskSeen);
+   if (seen != settings.StartupTaskSeen) { settings.StartupTaskSeen = seen; settings.Save(); }
    if (!IsDisposed && !exiting) PushState();
+  }
+  // "Start with Windows". The admin logon task also starts AI DNS, so switching this off removes that task too.
+  async Task SwitchAutostartAsync(bool want) {
+   if (elevatedBusy) return;
+   if (elevatedInfo == null || elevatedInfo.State == ElevatedStartupState.Unknown) await RefreshElevatedAsync();
+   if (elevatedBusy) return;
+   var task = elevatedInfo.State;
+   if (task is ElevatedStartupState.On or ElevatedStartupState.Stale) {
+    if (!want) await SwitchElevatedAsync(false, true); else PushState();
+    return;
+   }
+   bool ok = task != ElevatedStartupState.Unknown && (want ? AutostartHelper.EnableForCurrent(Environment.ProcessPath, out _) : AutostartHelper.SetEnabled(false));
+   PushState(ok ? "Saved settings" : L.En ? "Start with Windows was not changed. Try again." : "Запуск вместе с Windows не изменён. Попробуйте ещё раз.", ok ? "info" : "warn");
   }
   // Admin rights are set up, but for an older version of AI DNS: update that copy now (one prompt, none when already admin),
   // so this and every later start has them.
-  async Task KeepAdminRightsAsync() {
-   await RefreshElevatedAsync();
+  async Task KeepAdminRightsAsync(Task startupLook) {
+   await startupLook;
+   if (elevatedInfo != null && string.IsNullOrWhiteSpace(settings.AutostartPath)) { AutostartHelper.Settle(elevatedInfo.State, Environment.ProcessPath); PushState(); }
    if (elevatedInfo?.State != ElevatedStartupState.Stale || !Version.TryParse(AppInfo.Version, out var own)) return;
    if (Version.TryParse(AdminHandoff.InstalledVersion(), out var installed) && installed >= own) return;
    PushLog("INFO", $"Admin-rights copy is v{installed}, this is v{own}: updating it");
    await SwitchElevatedAsync(true);
   }
-  async Task SwitchElevatedAsync(bool want) {
+  async Task SwitchElevatedAsync(bool want, bool noStartAtAll = false) {
    if (elevatedBusy) return;
    elevatedBusy = true; PushState(want ? "Approve the Windows admin prompt to start AI DNS with admin rights…" : "Approve the Windows admin prompt to remove the admin-rights startup…", "info");
    int code;
-   try { code = await elevatedBackend.ChangeAsync(want, false, lifeCts.Token); }
+   try { code = await elevatedBackend.ChangeAsync(want, noStartAtAll, lifeCts.Token); }
    catch (Exception ex) { code = ElevatedStartup.Failed; PushLog("WARN", "Start with admin rights: " + ex.Message); }
    finally { elevatedBusy = false; }
    await RefreshElevatedAsync();
    if (code == ElevatedStartup.Ok) {
     PushLog("OK", want ? (L.En ? "Start with admin rights is on: Claude is blocked without prompts and guarded while AI DNS is closed." : "Запуск с правами администратора включён: Claude блокируется без запросов и защищён, когда AI DNS закрыт.")
+                       : noStartAtAll ? (L.En ? "AI DNS no longer starts with Windows." : "AI DNS больше не запускается вместе с Windows.")
                        : (L.En ? "Start with admin rights is off." : "Запуск с правами администратора выключен."));
     if (want && !Program.IsAdmin() && elevatedInfo?.State == ElevatedStartupState.On) {
      PushState(L.En ? "Restarting AI DNS with admin rights…" : "Перезапуск AI DNS с правами администратора…", "good");
