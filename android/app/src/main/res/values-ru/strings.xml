@@ -1,0 +1,8 @@
+<resources>
+    <string name="action_disconnect">Выключить</string>
+    <string name="notification_on">Включено · %1$s</string>
+    <string name="channel_description">Показывает, что AI DNS включён</string>
+    <string name="tile_on">Вкл.</string>
+    <string name="tile_starting">Включение…</string>
+    <string name="tile_off">Выкл.</string>
+</resources>

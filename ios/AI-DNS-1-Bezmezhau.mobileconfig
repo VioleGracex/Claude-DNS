@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+	<key>PayloadIdentifier</key>
+	<string>personal.aidns.sync.bezmezhau.com</string>
+	<key>PayloadUUID</key>
+	<string>B5BD257A-6E7E-59FB-89A1-6698E5272D96</string>
+	<key>PayloadDisplayName</key>
+	<string>AI DNS 1 (Bezmezhau)</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadDescription</key>
+	<string>Sends only Claude, ChatGPT, Gemini and Antigravity names to this encrypted DNS. All other names keep the normal DNS.</string>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>PayloadType</key>
+			<string>com.apple.dnsSettings.managed</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>PayloadIdentifier</key>
+			<string>personal.aidns.sync.bezmezhau.com.dns</string>
+			<key>PayloadUUID</key>
+			<string>0BBEFF58-9C16-579D-9335-8A500CEA8779</string>
+			<key>PayloadDisplayName</key>
+			<string>AI DNS 1 (Bezmezhau)</string>
+			<key>DNSSettings</key>
+			<dict>
+				<key>DNSProtocol</key>
+				<string>HTTPS</string>
+				<key>ServerURL</key>
+				<string>https://sync.bezmezhau.com/dns-query</string>
+				<key>ServerAddresses</key>
+				<array>
+					<string>178.18.158.197</string>
+				</array>
+				<key>SupplementalMatchDomains</key>
+				<array>
+					<string>anthropic.com</string>
+					<string>claude.ai</string>
+					<string>claude.com</string>
+					<string>claudeusercontent.com</string>
+					<string>openai.com</string>
+					<string>chatgpt.com</string>
+					<string>oaistatic.com</string>
+					<string>oaiusercontent.com</string>
+					<string>gemini.google.com</string>
+					<string>aistudio.google.com</string>
+					<string>notebooklm.google.com</string>
+					<string>clients6.google.com</string>
+					<string>googleapis.com</string>
+					<string>antigravity.google</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
