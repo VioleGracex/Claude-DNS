@@ -97,4 +97,4 @@ The result is in `android\app\build\outputs\apk\release\`. Signing uses your own
 
 ---
 
-AI DNS started as a fork of [Antigravity-Gemini-DNS](https://github.com/narechiyaprincess/Antigravity-Gemini-DNS). [MIT License](LICENSE).
+[MIT License](LICENSE).
